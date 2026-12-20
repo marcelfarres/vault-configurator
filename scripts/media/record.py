@@ -2,11 +2,13 @@
 
     python -X utf8 scripts/media/record.py [http://127.0.0.1:8765] [clip ...]
 
-Needs playwright + chromium, ffmpeg on PATH and a running server with the archive. Writes
-docs/media/<clip>.mp4 plus tour.mp4, all clips joined (shown on the landing page). Frames come from Chrome's
+Needs playwright, Google Chrome, ffmpeg on PATH and a running server with the archive; the assistant clip also needs
+the `claude` command: a real assistant makes the changes you see. Writes
+docs/media/<clip>.mp4, print.jpg and assistant.jpg, plus tour.mp4, all clips joined (shown on the landing page). Frames come from Chrome's
 screencast as JPEG (Playwright's own video is too blurry for text); a drawn cursor, click ripples and a
 caption bar make the clips readable without sound."""
 import base64
+import json
 import os
 import shutil
 import subprocess
@@ -31,6 +33,7 @@ OVERLAY = """addEventListener('DOMContentLoaded', () => { if (window.__rec) retu
    .rr{position:fixed;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;border:3px solid #f59e0b;pointer-events:none;
        z-index:99998;animation:rr .6s ease-out forwards}
    @keyframes rr{to{transform:scale(3.5);opacity:0}}
+   #aiCommand,#aiOther{filter:blur(5px)}  /* the key of this page */
    #rcap{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:rgba(15,15,18,.88);color:#fff;
        font:600 22px/1.3 system-ui,sans-serif;padding:12px 24px;border-radius:12px;pointer-events:none;z-index:99997;
        box-shadow:0 4px 20px rgba(0,0,0,.4);transition:opacity .3s;opacity:0;white-space:nowrap}`;
@@ -90,6 +93,14 @@ def say(page, text, ms=0):
         page.wait_for_timeout(ms)
 
 
+def still(page, name):
+    """A picture for the README and the landing page, without the caption and the drawn cursor."""
+    extra = page.locator("#rc, #rcap")
+    extra.evaluate_all("e => e.forEach(x => x.style.visibility = 'hidden')")
+    page.screenshot(path=os.path.join(OUT, name + ".jpg"), type="jpeg", quality=82)
+    extra.evaluate_all("e => e.forEach(x => x.style.visibility = '')")
+
+
 def go(page, target, ms=700):
     """Glide the cursor to an element (selector or locator) without clicking."""
     loc = page.locator(target).first if isinstance(target, str) else target
@@ -131,6 +142,29 @@ def layer(page, i_from_top, help_key):
     return page.locator("#layers .layer").nth(i_from_top).locator(f"[data-help={help_key}] select")
 
 
+def in_3d(page, timeout=240000):
+    """The 3D view is drawn: no part is still on its way."""
+    page.wait_for_function("bom && S3 && !document.querySelector('#stage3d').hidden && !document.querySelector('#note3d').textContent.includes('preparing')", timeout=timeout)
+    page.wait_for_timeout(500)
+
+
+def turn(page, dx, dy=0, steps=50):
+    b = page.locator("#stack3d").bounding_box()
+    cx, cy = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+    page.mouse.move(cx - dx / 2, cy - dy / 2, steps=15)
+    page.mouse.down()
+    page.mouse.move(cx + dx / 2, cy + dy / 2, steps=steps)
+    page.mouse.up()
+    page.wait_for_timeout(500)
+
+
+def waiting(page, rec, done):
+    """A long wait, cut out of the video."""
+    rec.pause()
+    done()
+    rec.resume()
+
+
 def clip_stack(page, rec):
     say(page, "Compose your VAULT stack", 1800)
     click(page, "#addLayer", 1500)
@@ -139,9 +173,16 @@ def clip_stack(page, rec):
     pick(page, layer(page, 0, "height"), "1")
     click(page, "#addLayer", 1500)
     pick(page, layer(page, 0, "width"), "SS", 1800)
-    say(page, "The drawing follows every change, to scale")
-    go(page, "#schematic", 1800)
-    pick(page, "#roofType", "grid", 1800)
+    say(page, "Then the roof, wheels, handles and the other modifications")
+    pick(page, "#roofType", "grid", 300)
+    waiting(page, rec, lambda: in_3d(page))
+    say(page, "The stack in 3D, built from your own part files, in your colours")
+    page.evaluate("document.querySelector('#stage3d').scrollIntoView({block: 'center'})")
+    turn(page, 420, 30)
+    turn(page, -260, -40)
+    click(page, "[data-look=back]", 1600)
+    click(page, "[data-look=front]", 1200)
+    page.evaluate("window.scrollTo(0, 0)")
     say(page, "Click any option for help from the manuals")
     click(page, page.locator("#layers .layer").nth(0).locator("[data-help=interior]"), 400)
     go(page, "#helpPanel", 2600)
@@ -194,14 +235,69 @@ def clip_export(page, rec):
     say(page, "")
 
 
-CLIPS = {"stack": clip_stack, "parts": clip_parts, "export": clip_export}
+def clip_print(page, rec):
+    if not page.evaluate("!!state.print"):  # recorded on its own: export first, off camera
+        def export():
+            page.evaluate("showTab('plates'); document.querySelector('#exportBtn').click()")
+            page.wait_for_function("!!state.print", timeout=600000)
+        waiting(page, rec, export)
+    click(page, "[data-tab=print]", 1000)
+    page.evaluate("window.scrollTo(0, 0)")
+    say(page, "The Print tab: every plate of the export, and what is left", 2400)
+    boxes = page.locator("#tab-print input[type=checkbox]")
+    say(page, "Tick a plate when it is printed")
+    for n in (0, 1, 2):
+        click(page, boxes.nth(n), 900)
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_timeout(1800)
+    still(page, "print")
+    say(page, "Changed the stack? Export only the pieces that are not printed yet")
+    click(page, "[data-tab=plates]", 600)
+    go(page, "#onlyLeft", 2200)
+    say(page, "Hardware: tick what you have, find the rest in a shop")
+    click(page, "[data-tab=parts]", 600)
+    go(page, "#hardware", 800)
+    page.locator("#hardware").evaluate("e => e.scrollIntoView({block: 'center'})")
+    for n in (0, 1):
+        click(page, page.locator("#hardware input[type=checkbox]").nth(n), 900)
+    page.wait_for_timeout(1500)
+    say(page, "")
+
+
+def clip_assistant(page, rec):
+    say(page, "Connect your own AI assistant (MCP)", 800)
+    click(page, "#aiOpen", 1200)
+    click(page, "#aiConnect", 400)
+    page.wait_for_timeout(1800)
+    click(page, "#aiOpen", 600)
+    token = page.evaluate("AI.token")
+    server = json.dumps({"mcpServers": {"vault": {"type": "http", "url": URL + "/mcp", "headers": {"Authorization": "Bearer " + token}}}})
+    for ask in ("Add a 1U drawer with a key lock on top, under the roof.", "Give the cart a bowl roof instead, and add the pull-out handle if it has none."):
+        say(page, f"You: “{ask}”", 2600)
+
+        def work(ask=ask):
+            before = page.locator("#aiLog > *").count()
+            subprocess.run([shutil.which("claude"), "-p", ask, "--model", "haiku", "--strict-mcp-config", "--mcp-config", server, "--allowedTools", "mcp__vault"],
+                           check=True, capture_output=True, timeout=240, cwd=tempfile.mkdtemp())
+            page.wait_for_function("n => document.querySelectorAll('#aiLog > *').length > n", arg=before, timeout=30000)
+            in_3d(page)
+        waiting(page, rec, work)
+        say(page, "The assistant changed the stack, with its reason. Undo is one click")
+        go(page, "#aiLog", 1800)
+        still(page, "assistant")
+        turn(page, 260, 10, 30)
+        page.wait_for_timeout(900)
+    say(page, "")
+
+
+CLIPS = {"stack": clip_stack, "parts": clip_parts, "export": clip_export, "print": clip_print, "assistant": clip_assistant}
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     wanted = [a for a in sys.argv[1:] if a in CLIPS] or list(CLIPS)
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(channel="chrome", args=["--enable-gpu", "--ignore-gpu-blocklist"])  # the 3D view needs the graphics card
         prep = browser.new_context(viewport=VIEW)  # demo stack minus the layers the stack clip adds on camera
         page = prep.new_page()
         page.goto(URL)
@@ -217,8 +313,9 @@ def main():
             page.goto(URL)
             busy_done(page)
             if name != "stack":  # later clips start from the finished demo stack
-                page.evaluate("(demo) => { state.stack = {...state.stack, ...demo}; changed(true); }", DEMO)
+                page.evaluate("(demo) => { state.stack = {...state.stack, ...demo}; fillStack(); changed(true); }", DEMO)
                 busy_done(page)
+                in_3d(page)
             page.evaluate("showTab('stack'); window.scrollTo(0, 0)")
             page.wait_for_timeout(5000)  # render sheets in the drawing give no load event
             page.mouse.move(VIEW["width"] / 2, VIEW["height"] / 2)

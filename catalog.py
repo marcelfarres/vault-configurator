@@ -23,8 +23,8 @@ DENSITY_PETG = 1.27  # g/cm3
 MAIN, DARK, ACCENT, TPU = "main", "knob", "accent", "tpu"
 BOX = "box"
 ROLES = [MAIN, BOX, DARK, ACCENT, TPU]
-ROLE_LABELS = {MAIN: "main body (modules, facades, roofs, base)", BOX: "drawer inside (boxes, dividers, baseplates)",
-               DARK: "knob & handles (lock knob, handles, backbone, feet)", ACCENT: "accent (hinges, latches, springs, rails, caps)", TPU: "TPU tyres"}
+ROLE_LABELS = {MAIN: "main body (modules, facades, roofs, base)", BOX: "drawer inside (boxes, runner slides, dividers, baseplates)",
+               DARK: "locks & handles (locks, hinges, lock knob, handles, labels, backbone, feet)", ACCENT: "accent (latches, springs, geared rails, stoppers, hinge rods)", TPU: "TPU tyres"}
 
 
 def norm(s):
@@ -32,10 +32,22 @@ def norm(s):
     return re.sub(r"[^a-z0-9]", "", s)
 
 
+SEAM_SOCKETS = {"S": 2, "M": 3, "L": 4, "XL": 5}  # measured: joiner sockets across the seam of a split base or sustainer lid
+# One spelling for names USSA changes between archive versions, so either version's file is found:
+# 'M5 1F Module' / 'M5 1F Module_Sustainer', 'XL5 Heavyweight Roof Cut' / 'XL5 Heawyweight Roof (Cut to fit on a plate)',
+# 'x7 Runner Slide' / 'x7 Runner Slides'. No two files in one folder differ only by these.
+RENAMES = [(r"(?i)_sustainer\s*$", ""), (r"(?i)\(cut to fit on a plate\)", "Cut"), (r"(?i)heawy", "Heavy"), (r"(?i)(?<=[a-z])s\b", "")]
+
+
 def name_key(s):
-    """File-name key: norm() without word-final s, since USSA renames files between archive versions
-    ('x7 Runner Slide' / 'x7 Runner Slides'); no two files in one folder differ only by it."""
-    return norm(re.sub(r"(?i)(?<=[a-z])s\b", "", s))
+    for pat, new in RENAMES:
+        s = re.sub(pat, new, s)
+    return norm(s)
+
+
+FOLDERS = (["01. DRAWERS/" + f for f in ("01. S Families", "02. M Families", "03. L Families", "04. L² Families", "05. XL Families", "06. XL² Families", "07. Universal")]
+           + ["02. SUSTAINERS/" + f for f in ("01. S Families", "02. M Families", "03. L Families", "04. XL Families", "05. Universal")]
+           + ["03. MODIFICATIONS"])
 
 
 class Index:
@@ -45,9 +57,13 @@ class Index:
     def __init__(self, root):
         self.root = root
         self.files = []  # (norm_path, norm_base, rel)
-        for p in glob.glob(os.path.join(root, "0*", "**", "*.stl"), recursive=True):
+        for p in glob.glob(os.path.join(glob.escape(root), "0*", "**", "*.stl"), recursive=True):
             rel = os.path.relpath(p, root)
+            if "Archive" in rel.split(os.sep):  # USSA keeps superseded parts in such a subfolder
+                continue
             self.files.append((norm(rel), name_key(os.path.basename(rel)[:-4]), rel))
+
+        self.missing_folders = [f for f in FOLDERS if not any(np_.startswith(norm(f)) for np_, _, _ in self.files)]
 
     def find(self, name, hint=""):
         """Basename match (name_key), disambiguated by a folder hint. None if missing."""
@@ -81,7 +97,7 @@ class Bom:
         self.warnings = []
 
     # ---------------------------------------------------------------- helpers
-    def add(self, group, name, hint="", qty=1, role=MAIN, note="", site_key=None, file=None):
+    def add(self, group, name, hint="", qty=1, role=MAIN, note="", site_key=None, file=None, supports=False):
         if qty <= 0:
             return
         rel = file or self.index.find(name, hint)
@@ -95,7 +111,7 @@ class Bom:
         site = self.site.get(site_key) if site_key else None
         self.lines.append({
             "id": f"p{len(self.lines) + 1}", "group": group, "name": name, "file": rel, "qty": qty,
-            "role": role, "note": note,
+            "role": role, "note": note, "supports": supports,  # the designer says: print with supports on
             "site_seconds": site["seconds"] if site and site["seconds"] is not None else None,
             "site_grams": site["grams"] if site and site["grams"] is not None else None,
         })
@@ -128,12 +144,12 @@ class Bom:
         wf = LAYOUT_FAMILY[layout]
         g = f"L{i + 1} · {wf}{depth} {h}U drawers" + (" (split " + "+".join(fams) + ")" if len(fams) > 1 else "")
         if len(fams) > 1:
-            self.add(g, f"{wf}{depth}² Module {h}F", "families", 1, MAIN, note="Two-bay module (L²/XL² family).",
+            self.add(g, f"{wf}{depth}² Module {h}F", "families", 1, MAIN, note="Two-bay module (L²/XL² family).", supports="module",
                      site_key=f"Drawer body:{wf}:{depth}:{h}")
             self.add(g, f"x{depth} Accessory 1st", "accessories", 1, MAIN, note="L²/XL² centre-runner accessory; quantity assumed 1.")
             self.add(g, f"x{depth} Accessory 2nd", "accessories", 1, MAIN, note="L²/XL² centre-runner accessory; quantity assumed 1.")
         else:
-            self.add(g, f"{wf}{depth} Module {h}F", "drawers modules", 1, MAIN, site_key=f"Drawer body:{wf}:{depth}:{h}")
+            self.add(g, f"{wf}{depth} Module {h}F", "drawers modules", 1, MAIN, supports="module", site_key=f"Drawer body:{wf}:{depth}:{h}")
         self.add(g, "Latch", "drawers universal", len(fams), ACCENT, note="File holds the latch pair; one per bay.")
         if layer.get("manualSupports"):
             self.add(g, f"Manual support brace x{depth}", "", 1, MAIN, file=self.index.find(f"x{depth}", "manual supports"),
@@ -144,29 +160,33 @@ class Bom:
             faces = layer["facades"][col]
             for fh in faces:
                 fh = int(fh)
-                runners = 2 if fh == 1 else 4
-                runner_note = "Two per 1F box, four per 2F/4F box (two runner pairs per side)."
+                runners = 2 * fh  # measured: per side, one groove in the box and one stopper window in the module for each unit
+                runner_note = "One per side for each unit of box height: 2 for 1F, 4 for 2F, 8 for 4F."
                 if f == "XL":
                     if depth >= 6:
                         self.add(g, f"XL{depth} Box 1F Part 1", "drawers boxes", 1, MAIN, site_key=f"Drawer box:XL:{depth}:1")
                         self.add(g, f"XL{depth} Box 1F Part 2", "drawers boxes", 1, MAIN)
+                        if self.index.find("XL Box Connector Short"):  # not in older downloads
+                            self.add(g, "XL Box Connector Short", "runners", 2, MAIN,
+                                     note="Clips the two box halves together, one per side (assumed). A 'Tall' version is in the same folder.")
                     else:
                         self.add(g, f"XL{depth} Box 1F", "drawers boxes", 1, MAIN, site_key=f"Drawer box:XL:{depth}:1")
                         self.add(g, f"XL{depth} Back Panel", "drawers boxes", 1, MAIN)
-                    self.add(g, "XL Facade 1F", "drawers xl families", 1, MAIN, site_key="Drawer facade:XL::1")
-                    self.add(g, f"x{depth} Runner Guide XL", "xl runners", runners, MAIN, note=runner_note, site_key=f"Rail 2:All:{depth}:")
+                    self.add(g, "XL Facade 1F", "drawers xl families", 1, MAIN, note="Print with supports on.", supports=True, site_key="Drawer facade:XL::1")
+                    self.add(g, f"x{depth} Runner Guide XL", "xl runners", runners, MAIN, note=runner_note + " Supports on.", supports=True, site_key=f"Rail 2:All:{depth}:")
                     self.add(g, f"x{depth} Runner Slide XL", "xl runners", runners, MAIN, note=runner_note, site_key=f"Rail 1:All:{depth}:")
                 else:
-                    self.add(g, f"{f}{depth} Box {fh}F", "drawers boxes", 1, MAIN, site_key=f"Drawer box:{f}:{depth}:{fh}")
-                    self.add(g, f"{f}{fh}F (Turn On Supports)", "drawers facades", 1, MAIN, note="Print with supports on.", site_key=f"Drawer facade:{f}::{fh}")
-                    self.add(g, f"x{depth} Runner Guide", "universal runners", runners, MAIN, note=runner_note, site_key=f"Rail 2:All:{depth}:")
+                    upd = self.index.find(f"{f}{depth} Box {fh}F Upd", "drawers boxes")  # same size, closed back wall; None in older downloads
+                    self.add(g, f"{f}{depth} Box {fh}F", "drawers boxes", 1, MAIN, file=upd, note="The archive's updated box ('Upd')." if upd else "", site_key=f"Drawer box:{f}:{depth}:{fh}")
+                    self.add(g, f"{f}{fh}F (Turn On Supports)", "drawers facades", 1, MAIN, note="Print with supports on.", supports=True, site_key=f"Drawer facade:{f}::{fh}")
+                    self.add(g, f"x{depth} Runner Guide", "universal runners", runners, MAIN, note=runner_note + " Supports on.", supports=True, site_key=f"Rail 2:All:{depth}:")
                     self.add(g, f"x{depth} Runner Slide", "universal runners", runners, MAIN, note=runner_note, site_key=f"Rail 1:All:{depth}:")
                 self.add(g, "Runner Stopper", "runners", runners, ACCENT, note="One per runner slide.")
                 if key == "hidden":
-                    self.add(g, "Hidden Key (Turn On Supports)", "drawers universal", 1, DARK, note="Supports on.", site_key="Drawer lock:All::")
-                    self.add(g, "Hidden Key Part 2 (Turn on Supports)", "drawers universal", 1, DARK, note="Supports on.")
+                    self.add(g, "Hidden Key (Turn On Supports)", "drawers universal", 1, DARK, note="Supports on.", supports=True, site_key="Drawer lock:All::")
+                    self.add(g, "Hidden Key Part 2 (Turn on Supports)", "drawers universal", 1, DARK, note="Supports on.", supports=True)
                 elif key != "none":
-                    self.add(g, "Key (Turn On Supports)", "drawers universal", 1, DARK, note="Supports on.", site_key="Drawer lock:All::")
+                    self.add(g, "Key (Turn On Supports)", "drawers universal", 1, DARK, note="Supports on.", supports=True, site_key="Drawer lock:All::")
                     self.add(g, "Key Cap", "drawers universal", 1, MAIN, site_key="Lock cap:All::")
                 self.add(g, "Springs", "drawers universal", 1, ACCENT, note="File holds both springs for one facade.")
                 self.add(g, "Facade Cap", "drawers universal", 1, MAIN)
@@ -209,15 +229,15 @@ class Bom:
         for col, f in enumerate(LAYOUTS[layout]):
             g = f"L{i + 1} · {f}{depth} {h}U sustainer" + (f" (bay {col + 1})" if len(LAYOUTS[layout]) > 1 else "")
             if f in ("S", "M"):
-                self.add(g, f"{f}{depth} {h}F Module", "sustainers", 1, MAIN, site_key=f"Sustainer body:{f}:{depth}:{h}")
+                self.add(g, f"{f}{depth} {h}F Module", "sustainers", 1, MAIN, supports="sustainer", site_key=f"Sustainer body:{f}:{depth}:{h}")
             else:
-                self.add(g, f"{f}{depth} {h}F {variant} Module", "sustainers", 1, MAIN, site_key=f"Sustainer body:{f}:{depth}:{h}")
+                self.add(g, f"{f}{depth} {h}F {variant} Module", "sustainers", 1, MAIN, supports="sustainer", site_key=f"Sustainer body:{f}:{depth}:{h}")
             fac = "XL1F Facade" if f == "XL" else f"{f}{h}F Facade"
             self.add(g, fac, "sustainers", 1, MAIN, site_key=f"Sustainer facade:{f}::{h}")
             hint = f"sustainers {f} families"
             if depth >= 6:
                 self.split_or_whole(g, f"{f}{depth} Roof Whole", [f"{f}{depth} Roof Part 1", f"{f}{depth} Roof Part 2"], hint,
-                                    extra_when_split=[("Connector For Split Roof", 1, MAIN)], note="Sustainer lid.")
+                                    extra_when_split=[("Connector For Split Roof", SEAM_SOCKETS[f], MAIN)], note="Sustainer lid.")
                 for line in self.lines:
                     if line["group"] == g and "Roof" in line["name"] and line["site_seconds"] is None:
                         s = self.site.get(f"Sustainer lid:{f}:{depth}:")
@@ -226,14 +246,15 @@ class Bom:
             else:
                 self.add(g, f"{f}{depth} Roof", hint, 1, MAIN, note="Sustainer lid.", site_key=f"Sustainer lid:{f}:{depth}:")
             big = f in ("L", "XL")
-            self.add(g, ("L-XL 1F Hinge" if big else "S-M 1F Hinge") if h == 1 else ("L 2-4F Hinge" if big else "S-M 2-4F Hinge"), "hinges", 2, DARK)
-            self.add(g, "L-XL Hinge Top" if big else f"{f} Hinge Top", "hinges", 2, DARK)
+            self.add(g, ("L-XL 1F Hinge" if big else "S-M 1F Hinge") if h == 1 else ("L 2-4F Hinge" if big else "S-M 2-4F Hinge"), "hinges", 1, DARK,
+                     note="File holds both hinges. Supports on.", supports=True)
+            self.add(g, "L-XL Hinge Top" if big else f"{f} Hinge Top", "hinges", 1, DARK, supports=True,
+                     note=("File holds both hinge tops." if big else "One wide top for both hinges.") + " Supports on.")
             self.add(g, "L-XL Rods" if big else "S-M Rods", "rods", 1, ACCENT, note="Hinge pin set for both hinges.")
-            self.add(g, "LOCK HOLDER", "locks", 2, DARK)
-            self.add(g, "LOCK INNER PART", "locks", 2, DARK)
-            self.add(g, "LOCK OUTER PART 1F" if h == 1 else "LOCK OUTER PART 2-4F", "locks", 2, DARK)
+            for lock in ("LOCK HOLDER", "LOCK INNER PART", "LOCK OUTER PART 1F" if h == 1 else "LOCK OUTER PART 2-4F"):
+                self.add(g, lock, "locks", 2, DARK, note="Supports on.", supports=True)
             self.add(g, "1 SET OF PINS FOR 1 LOCK", "locks", 2, ACCENT)
-            self.add(g, "Label for Sustainers", "sustainers", 1, MAIN)
+            self.add(g, "Label for Sustainers" if h == 1 else "Label", "sustainers" if h == 1 else "drawers universal", 1, MAIN, note="Slide-in label; add text in the slicer.")  # the 2F and 4F facades have the drawer label's slot
             if big and variant == "Dividers":
                 if f == "L":
                     self.add(g, f"L-{h}F Width Divider", "dividers", int(layer.get("divW", 1)), DARK, note="Count is your choice.")
@@ -286,7 +307,7 @@ class Bom:
         name = {"grid": "Grid Roof", "table": "Table Roof", "bowl": "Bowl Roof", "undertable": "Under Table Mount Roof"}[t]
         self.add(g, f"{f}{depth} {name}", "drawers roofs", 1, MAIN)
         if t == "grid" and r.get("topHandle", True):
-            self.add(g, "Top Handle (Turn On Supports)", "drawers universal", 1, DARK, note="Supports on.")
+            self.add(g, "Top Handle Taller (Turn On Supports)" if r.get("topHandle") == "tall" else "Top Handle (Turn On Supports)", "drawers universal", 1, DARK, note="Supports on.", supports=True)
             self.hw("M6 x 50 mm countersunk bolt", 2, "roof handle")
 
     # -------------------------------------------------------------------- mods
@@ -298,13 +319,14 @@ class Bom:
         if m.get("base"):
             if depth >= 6:
                 self.split_or_whole(g, f"{F}{depth} Base Whole", [f"{F}{depth} Base Part 1", f"{F}{depth} Base Part 2"], "modifications base",
-                                    extra_when_split=[("Base Connector", 2, MAIN)])
+                                    extra_when_split=[("Base Connector", SEAM_SOCKETS[F], MAIN)])
             else:
                 self.add(g, f"{F}{depth} Base", "modifications base", 1, MAIN)
             if m.get("casters"):
                 self.hw("Caster with M8 bolt", 4, "casters mode")
         if m.get("wheels"):
-            self.add(g, "Disk", "wheels", 2, MAIN); self.add(g, "Cover", "wheels", 2, MAIN); self.add(g, "Bushing", "wheels", 2, MAIN)
+            self.add(g, "Disk", "wheels", 2, MAIN, note="Supports on.", supports=True); self.add(g, "Cover", "wheels", 2, MAIN, note="Supports on.", supports=True)
+            self.add(g, "Bushing", "wheels", 2, MAIN)
             self.add(g, "Tyre (TPU)", "wheels", 2, TPU, note="Print in TPU, 7 walls.")
             self.add(g, "Jig", "wheels", 1, MAIN, note="Assembly jig for the bushings.")
             self.hw(f"M16 rod {ROD_LENGTH[F]} mm (axle)", 1, "wheels"); self.hw("M4 x 25 mm bolt", 12, "6 per wheel")
@@ -330,7 +352,15 @@ class Bom:
                 self.warnings.append("Designer's advice for carts: use a 2U module right above the base and a 2U module right below the roof.")
         if m.get("pullout"):
             g3 = "Mods · pull-out handle"
-            self.add(g3, f"{F} Pull-out Handle", "pull-out handle", 1, DARK)
+            whole, part1 = f"{F} Pull-out Handle (With Heat Inserts)", f"{F} Pull-out Handle Part 1"  # L and XL / S and M
+            if self.index.find(whole):
+                self.add(g3, whole, "pull-out handle", 1, DARK)
+                self.add(g3, "Pull-Out Handle Front Cover", "pull-out handle", 2, DARK, note="One per rod.")
+                self.add(g3, "Pull-Out Handle Top Covers", "pull-out handle", 1, DARK, note="File holds both covers.")
+            elif self.index.find(part1):
+                self.add(g3, part1, "pull-out handle", 1, DARK); self.add(g3, f"{F} Pull-out Handle Part 2", "pull-out handle", 1, DARK)
+            else:  # downloads before November 2026
+                self.add(g3, f"{F} Pull-out Handle", "pull-out handle", 1, DARK)
             if bb == "universal":
                 self.add(g3, "Universal Pull-out Handle Lock", "backbone", 2, DARK)
             else:
@@ -339,7 +369,7 @@ class Bom:
                     self.add(g3, "S Pull-out Handle Lock Part 2", "backbone", 1, DARK)
             self.add(g3, "Handle Lock Knob Part 1", "backbone", 2, MAIN); self.add(g3, "Handle Lock Knob Part 2", "backbone", 2, DARK)
             self.hw("M6 x 30 mm countersunk bolt", 4, "pull-out handle"); self.hw("M6 x 35 mm hex bolt", 2, "pull-out handle")
-            self.hw("M6x8x8 heat insert", 2, "pull-out handle"); self.hw("M16 rod, tower height (pull-out handle)", 2, "cut to tower height")
+            self.hw("M6x8x8 heat insert", 6, "pull-out handle: 4 in the grip, 1 in each knob"); self.hw("M16 rod, tower height (pull-out handle)", 2, "cut to tower height")
         if m.get("stationary"):
             self.add("Mods · stationary handle", f"{F} Stationary Handle", "stationary handle", 1, MAIN); self.hw("M4 x 60 mm bolt", 8, "stationary handle")
         pb = m.get("pegboard", "none")
@@ -383,11 +413,54 @@ class Bom:
         return self.result(stack)
 
     def result(self, stack):
+        if self.index.missing_folders and any(not line["file"] for line in self.lines):
+            self.warnings.insert(0, f"The archive folder is incomplete: no STL files in {', '.join(self.index.missing_folders)}. "
+                                    "Unpack the whole download again (it can be a zip inside a zip), then restart the tool.")
         hw = [{"item": h["item"], "qty": h["qty"], "notes": ", ".join(sorted(h["notes"]))} for h in self.hardware.values()]
         for line in self.lines:
             line["kind"] = kind_of(line["name"], line["role"])
             line["role"] = role_of(line["name"], line["kind"])
         return {"parts": self.lines, "hardware": hw, "warnings": self.warnings}
+
+
+ROOFS = ("none", "grid", "table", "bowl", "undertable", "heavyweight")
+MODS = {"base": bool, "wheels": bool, "feet": bool, "casters": bool, "backbone": ("none", "wide", "universal"), "pullout": bool, "stationary": bool,
+        "connectors": bool, "pegboard": ("none", "ussa", "ikea"), "wallmount": bool}
+LAYER_DEFAULTS = {"interior": "none", "key": "key", "labels": True, "rails": False, "manualSupports": False, "variant": "Flat", "baseplate": False,
+                  "gridW": 1, "gridD": 1, "divW": 1, "divD": 2}  # as newLayer() in index.html
+
+
+def check_stack(stack):
+    """A stack from an assistant: defaults filled in, or a ValueError that says what would be right. (The page can only build valid ones.)"""
+    layers = [{**LAYER_DEFAULTS, **l} for l in stack.get("layers") or []]
+    base = LAYOUT_FAMILY[layers[0]["layout"]] if layers else None
+    for i, l in enumerate(layers):
+        fams, h = LAYOUTS[l["layout"]], l["height"]
+        if l["layout"] not in ALLOWED_LAYOUTS[base]:
+            raise ValueError(f"Layer {i + 1}: {l['layout']} cannot stack on a {base} base; allowed are {', '.join(ALLOWED_LAYOUTS[base])}.")
+        if LAYOUT_FAMILY[l["layout"]] == "XL" and h != 1:
+            raise ValueError(f"Layer {i + 1}: XL-width layers (XL and SM) only exist in height 1.")
+        l["facades"] = l.get("facades") if l["type"] == "Drawers" and l.get("facades") else [[h] for _ in fams]
+        if len(l["facades"]) != len(fams) or any(f not in PATTERNS[h] for f in l["facades"]):
+            raise ValueError(f"Layer {i + 1}: facades needs {len(fams)} bay(s), each one of {', '.join(map(str, PATTERNS[h]))}.")
+    roof = {"type": "none", "topHandle": True, **(stack.get("roof") or {})}
+    if roof["type"] == "heavyweight" and base in ("S", "M"):
+        raise ValueError("The heavyweight roof only exists for L and XL.")
+    return {**stack, "depth": int(stack.get("depth") or 5), "layers": layers, "roof": roof, "mods": {"backbone": "none", "pegboard": "none", **(stack.get("mods") or {})}}
+
+
+def move_overrides(overrides, to):
+    """Per-part choices are stored under 'L<layer number> · ...|part': they follow their layer to its new index, or go with it (None).
+    (moveOverrides in index.html does the same for the page's own buttons.)"""
+    out = {}
+    for key, v in overrides.items():
+        m = re.match(r"L(\d+) ·", key)
+        k = to(int(m[1]) - 1) if m else None
+        if not m:
+            out[key] = v
+        elif k is not None:
+            out[f"L{k + 1}{key[len(m[1]) + 1:]}"] = v
+    return out
 
 
 def stack_from_site_pdf(text):
@@ -444,29 +517,30 @@ def role_of(name, kind):
     """Colour role of a part, from what it is on the designer's renders."""
     if kind == "tyre (TPU)":
         return TPU
-    if kind in ("box", "dividers", "baseplate"):
+    if kind in ("box", "dividers", "baseplate") or "Runner Slide" in name:
         return BOX
-    if re.search(r"Key|Handle|Knob|Backbone|Feet|Pegboard", name) and not re.search(r"Key Cap", name) or kind in ("backbone & handles",):
+    if re.search(r"Key|Handle|Knob|Backbone|Feet|Pegboard|Hinge|LOCK (INNER|OUTER)|^Label", name) and not re.search(r"Key Cap", name) or kind in ("backbone & handles",):
         return DARK
-    if kind in ("hinges & locks",) or re.search(r"Latch|Springs|Rails$|Runner Stopper|Facade Cap|Key Cap|Rods|PINS", name):
+    if re.search(r"Latch|Springs|Rails$|Runner Stopper|Rods", name):
         return ACCENT
     return MAIN
 
 
 KINDS = [  # (kind, regex on part name) — first match wins; a kind is a print-settings/test group
     ("tyre (TPU)", r"Tyre"),
+    ("backbone & handles", r"(?i)Pull-out|Connector for Modules"),
     ("module", r"Module"),
     ("lock mechanism", r"^Key|Hidden Key|Key Cap|Springs|Latch|Rails$|Facade Cap|^Label$"),
-    ("runners", r"Runner|Accessory"),
+    ("runners", r"Runner|Accessory|Box Connector"),
     ("hinges & locks", r"Hinge|Rods|LOCK|PINS|Label for Sustainers"),
     ("dividers", r"(?i)divider|Edge Piece|pin_"),
     ("baseplate", r"Baseplate"),
     ("roof", r"Roof|Top Handle|Connector For Split"),
     ("facade", r"Facade|\dF \(Turn On Supports\)"),
-    ("box", r" Box "),
+    ("box", r" Box | Back Panel"),
     ("module", r"Module"),
     ("base & wheels", r"Base|Disk|Cover|Bushing|Jig|Feet"),
-    ("backbone & handles", r"Backbone|Handle|Knob|Connector for Modules"),
+    ("backbone & handles", r"Backbone|Handle|Knob"),
     ("pegboard", r"^(S|M|L|XL)[124]F$"),
     ("wall mount", r"Wall Mount"),
     ("manual supports", r"^Manual support"),
@@ -503,7 +577,23 @@ if __name__ == "__main__":  # self-check against the real archive
     assert kinds["L5 Roof"] == "roof" and kinds["L2F"] == "pegboard" and kinds["Tyre (TPU)"] == "tyre (TPU)" and kinds["L1F Facade"] == "facade"
     assert "other" not in kinds.values(), [n for n, k in kinds.items() if k == "other"]
     roles = {l["name"]: l["role"] for l in r["parts"]}
-    assert roles["S5 Box 1F"] == "box" and roles["Key (Turn On Supports)"] == "knob" and roles["L-XL 1F Hinge"] == "accent"
-    assert roles["Springs"] == "accent" and roles["L5 Roof"] == "main" and roles["Tyre (TPU)"] == "tpu" and roles["L Pull-out Handle"] == "knob"
-    assert roles["L5 Baseplate"] == "box" and roles["L1F Facade"] == "main" and roles["Label for Sustainers"] == "accent"
+    assert roles["S5 Box 1F"] == "box" and roles["Key (Turn On Supports)"] == "knob" and roles["L-XL 1F Hinge"] == roles["LOCK OUTER PART 1F"] == "knob"
+    assert roles["Springs"] == "accent" and roles["L5 Roof"] == "main" and roles["Tyre (TPU)"] == "tpu" and roles["L Pull-out Handle Lock"] == "knob"
+    assert roles["L5 Baseplate"] == "box" and roles["L1F Facade"] == "main" and roles["LOCK HOLDER"] == "main" and roles["Label for Sustainers"] == "knob" and roles["L-XL Rods"] == "accent"
+    assert kind_of("L5 Back Panel") == "box" and kind_of("Connector for Modules 2F") == kind_of("Pull-Out Handle Front Cover") == "backbone & handles"
+    assert name_key("M5 1F Module_Sustainer") == name_key("M5 1F Module ") and name_key("XL5 Heawyweight Roof (Cut to fit on a plate)") == name_key("XL5 Heavyweight Roof Cut") != name_key("XL5 Heawyweight Roof")
+    label = lambda h: [p["name"] for p in Bom(idx, site, lambda rel: True).build({"depth": 5, "layers": [{"type": "Sustainers", "layout": "M", "height": h}]})["parts"] if "Label" in p["name"]]
+    assert label(1) == ["Label for Sustainers"] and label(2) == label(4) == ["Label"]
+    tall = Bom(idx, site, lambda rel: True).build({"depth": 5, "layers": [{"type": "Drawers", "layout": "M", "height": 4, "facades": [[4]]}, {"type": "Sustainers", "layout": "M", "height": 1}]})["parts"]
+    n = {l["name"]: l["qty"] for l in tall}
+    assert n["x5 Runner Guide"] == n["x5 Runner Slide"] == n["Runner Stopper"] == 8 and n["S-M 1F Hinge"] == n["M Hinge Top"] == 1, n  # as measured on the STL files
+    ok = check_stack({"depth": 5, "layers": [{"type": "Drawers", "layout": "L", "height": 2}, {"type": "Sustainers", "layout": "SS", "height": 1}]})
+    assert ok["layers"][0]["facades"] == [[2]] and ok["layers"][1]["facades"] == [[1], [1]]
+    for bad in ({"layout": "XL", "height": 2}, {"layout": "M", "height": 2, "facades": [[1]]}):
+        try:
+            check_stack({"layers": [{"type": "Drawers", **bad}]})
+            raise SystemExit(f"accepted {bad}")
+        except ValueError:
+            pass
+    assert move_overrides({"L1 · a|p": 1, "L2 · b|p": 2, "Roof · c|p": 3}, lambda n: None if n == 0 else n - 1) == {"L1 · b|p": 2, "Roof · c|p": 3}
     print("catalog self-check ok:", len(r["parts"]), "lines")

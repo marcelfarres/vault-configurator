@@ -2,7 +2,7 @@
 
     python -X utf8 scripts/media/shoot.py [http://127.0.0.1:8765]
 
-Needs `pip install playwright` + `playwright install chromium`, a running server with the archive, and
+Needs `pip install playwright`, Google Chrome, a running server with the archive, and
 writes docs/media/{stack,help,parts,plates,colours,export,viewer}.jpg. Re-run after UI changes so the
 pictures never lie about the version people download (same idea as lamina's scripts/media)."""
 import json
@@ -26,10 +26,10 @@ DEMO = {  # an L5 cart: drawers, two-bay drawers, a sustainer, grid roof, base +
 
 
 def settled(page, timeout=120000):
-    """Every visible <img> finished loading (thumbnails render on first request, ~1 s each); a broken
+    """Every <img> on the screen finished loading (thumbnails render on first request, ~1 s each); a broken
     picture counts as finished, and a timeout only costs that one screenshot its missing pictures."""
     try:
-        page.wait_for_function("[...document.images].every(i => !i.src || i.complete || !i.getBoundingClientRect().height)", timeout=timeout)
+        page.wait_for_function("[...document.images].every(i => { const r = i.getBoundingClientRect(); return !i.src || i.complete || !r.height || r.top > innerHeight || r.bottom < 0; })", timeout=timeout)
     except Exception as e:  # playwright TimeoutError
         print("warning: pictures still loading:", page.evaluate("[...document.images].filter(i => i.src && !i.complete && i.getBoundingClientRect().height).map(i => i.src).slice(0, 5)"))
 
@@ -44,7 +44,7 @@ def shot(page, name, clip=None, full=False):
 def main():
     os.makedirs(OUT, exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(channel="chrome", args=["--enable-gpu", "--ignore-gpu-blocklist"])
         page = browser.new_page(viewport={"width": 1500, "height": 950}, device_scale_factor=SCALE)
         page.goto(URL)
         page.wait_for_function("typeof state !== 'undefined' && state && typeof META !== 'undefined' && META")  # `let` globals: not on window

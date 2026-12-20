@@ -42,16 +42,16 @@ footer{margin-top:60px;color:var(--muted);font-size:14px}
 
 <div class="card warn"><b>You need the archive.</b> The tool ships no models, manual pages or render sheets. It only works with the folder you bought (<code>01. DRAWERS</code>, <code>02. SUSTAINERS</code>, <code>03. MODIFICATIONS</code> and the PDF manuals) and never copies it anywhere.</div>
 
-<video id="video" class="hero" src="media/tour.mp4" poster="media/stack.jpg" controls muted playsinline preload="metadata">A tour of the configurator: compose a stack, see the parts with filament and time, turn a part in 3D, preview the plates and export.</video>
-<p class="note">84 seconds, with captions. Shorter clips: <a href="media/stack.mp4">composing a stack</a>, <a href="media/parts.mp4">parts and the 3D view</a>, <a href="media/export.mp4">plates and export</a>.</p>
+<video id="video" class="hero" src="media/tour.mp4" poster="media/stack.jpg" controls muted playsinline preload="metadata">A tour of the configurator: compose a stack in 3D, see the parts with filament and time, preview the plates, export, tick printed plates, and let an assistant change the stack.</video>
+<p class="note">About two minutes, with captions. Shorter clips: <a href="media/stack.mp4">composing a stack</a>, <a href="media/parts.mp4">parts</a>, <a href="media/export.mp4">plates and export</a>, <a href="media/print.mp4">the Print tab and hardware</a>, <a href="media/assistant.mp4">the AI assistant</a>.</p>
 
 <h2>Why</h2>
-<p>The archive is 733 STL files spread over family folders and four PDF manuals. One cart needs the right module, box, facade, runner, key, latch, hinge and handle files from several of those folders, counted and set up one by one. The configurator does it from the stack you compose:</p>
+<p>The archive is about 800 STL files in family folders, plus the PDF manual. One cart needs the right module, box, facade, runner, key, latch, hinge and handle files from several of those folders, counted and set up one by one. The configurator does it from the stack you compose:</p>
 <div class="grid">
-<div class="card"><b>See it before you print</b>A to-scale front and back view of <em>your</em> stack from the designer's renders. The archive alone has no way to see how the pieces from different folders come together.</div>
+<div class="card"><b>See it before you print</b><em>Your</em> stack in 3D, built from your own part files in your own colours. The archive alone has no way to see how the pieces from different folders come together.</div>
 <div class="card"><b>Every part, from every folder</b>The right file for each part of your exact layout, size and depth, including two-bay layers that mix an L² body with S boxes and facades. Checked on 18,620 stack combinations.</div>
 <div class="card"><b>Shared parts joined</b>Runners, keys, latches, springs and other parts common to several modules are counted once across the whole stack and printed together.</div>
-<div class="card"><b>Material for the whole stack</b>Filament per colour and print time before printing anything. The demo cart: 120 pieces, about 7.2 kg, 4.3 kg of it in the main colour.</div>
+<div class="card"><b>Material for the whole stack</b>Filament per colour and print time before printing anything. The demo cart: 127 pieces, about 7.3 kg, 4.4 kg of it in the main colour.</div>
 <div class="card"><b>No per-file setup</b>Every 3MF opens with the printer, the process preset and your filaments and colours already in place.</div>
 <div class="card"><b>Ready-to-print plates</b>One colour per plate, packed densely per printer, oversize parts across the diagonal, and every piece read back and checked on its plate.</div>
 </div>
@@ -59,21 +59,25 @@ footer{margin-top:60px;color:var(--muted);font-size:14px}
 <h2>What it does</h2>
 <div class="grid">
 <div class="card"><b>Compose the stack</b>Layers of drawers or sustainers (S, M, L, XL, two-bay layers), facade splits, interiors, locks, geared rails, roofs and every modification from the manuals, with the same rules as the designer's own composer. Import the site's "Your build" PDF or saved JSON.</div>
-<div class="card"><b>See what you build</b>A to-scale front view from the designer's render sheets plus a back view for backbone, pegboards and wall mounts. Click any option for an explanation with the manual page and pictures of the real parts; click a part to spin it in 3D.</div>
-<div class="card"><b>Count everything</b>Every printed piece with its weight, time, size and which printer fits it, plus the bolt, rod and bearing list. Colour roles from the designer's renders (body, drawer inside, knobs, accent, TPU), changeable per stack, module, group or part.</div>
+<div class="card"><b>See what you build</b>The stack in 3D: turn it, look at it from the back, save a picture. A to-scale front drawing is one click away. Click any option for an explanation with the manual page and pictures of the real parts; click a part to spin it in 3D.</div>
+<div class="card"><b>Count everything</b>Every printed piece with its weight, time, size and which printer fits it, plus the bolt, rod and bearing list. Colour roles from the designer's renders (body, drawer inside, locks and handles, accent, TPU), changeable per stack, module, group or part.</div>
 <div class="card"><b>Export to print</b>One 3MF project per printer (Bambu Studio, OrcaSlicer, Anycubic Slicer Next): named plates, one named object per piece, printer, process preset and filaments with your colours. Single-colour plates, dense MaxRects packing, oversize parts across the diagonal, support braces packed against their module.</div>
 <div class="card"><b>Your printers, one workflow</b>Pick your printers from a list (every Bambu Lab model, each nozzle of the H2D, H2C and X2D on its own, and the popular Prusa, Creality, Anycubic, Elegoo and Qidi machines) or type a bed size. Balance print time between them, keep tall parts off a bed-slinger, and tune a process preset per part group with test plates.</div>
+<div class="card"><b>Know what is left</b>The Print tab lists every plate. Tick it when it is printed and see the pieces, hours and grams that are left. After a change of the stack, export only the new pieces. The hardware has its own checklist, with a search link per item.</div>
+<div class="card"><b>Your AI assistant (optional)</b>Connect Claude Code or another assistant that speaks MCP, and ask it to build or change the stack. You see each change with its reason, and you can undo it. Nothing is sent anywhere until you connect one.</div>
 <div class="card"><b>Spoolman</b>Pick the filament and colour per slot from the spools you actually own.</div>
 </div>
 
 <h2>In pictures</h2>
 <div class="shots">
-<figure><img src="media/stack.jpg" alt="The Stack tab: layers on the left, the composed stack drawn to scale on the right"><figcaption>Compose the stack: layers on the left, drawn to scale on the right.</figcaption></figure>
+<figure><img src="media/stack.jpg" alt="The Stack tab: layers on the left, the stack in 3D on the right"><figcaption>Compose the stack: layers on the left, your stack in 3D on the right.</figcaption></figure>
 <figure><img src="media/help.jpg"alt="Help box with the manual page and the real parts"><figcaption>Click an option: what each choice gives you, the manual page, the real parts in your size.</figcaption></figure>
 <figure><img src="media/viewer.jpg" alt="A module in the 3D viewer"><figcaption>Click any part picture to inspect it in 3D.</figcaption></figure>
 <figure><img src="media/parts.jpg" alt="Parts and hardware table"><figcaption>Every piece, pictured in its colour, with weight, time, size and fit.</figcaption></figure>
 <figure><img src="media/colours.jpg" alt="Colour roles and filaments"><figcaption>Colour slots, Spoolman spools, and what prints in which colour.</figcaption></figure>
 <figure><img src="media/export.jpg" alt="Planned plates per printer"><figcaption>Plates per printer, every plate one colour, nothing left out unaccounted.</figcaption></figure>
+<figure><img src="media/print.jpg" alt="The Print tab: plates to tick and what is left"><figcaption>Tick printed plates and see what is left.</figcaption></figure>
+<figure><img src="media/assistant.jpg" alt="A change by the AI assistant, with its reason and an Undo button"><figcaption>An assistant changed the stack: its reason, and Undo.</figcaption></figure>
 <figure><img src="media/slicer-bambu-studio.jpg" alt="The export open in Bambu Studio"><figcaption>The H2C project in Bambu Studio: 14 plates, named pieces, filaments and presets set.</figcaption></figure>
 <figure><img src="media/slicer-anycubic.jpg" alt="The export open in Anycubic Slicer Next"><figcaption>The Kobra X project in Anycubic Slicer Next.</figcaption></figure>
 <figure><img src="media/slicer-orca.jpg" alt="The export open in OrcaSlicer"><figcaption>The same file in OrcaSlicer.</figcaption></figure>

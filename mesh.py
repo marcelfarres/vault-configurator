@@ -5,6 +5,7 @@ Everything here is numpy + stdlib. Meshes are kept as (triangles, 3, 3) float ar
 import json
 import math
 import os
+import threading
 import time
 import zipfile
 from xml.sax.saxutils import escape
@@ -36,6 +37,20 @@ def mesh_volume(tri):
     return float(np.einsum("ij,ij->i", tri[:, 0], np.cross(tri[:, 1], tri[:, 2])).sum() / 6.0)
 
 
+def unique_rows(p, return_inverse=False):
+    """np.unique(p, axis=0) for an (n, k) array: the same rows in the same order (and the same inverse),
+    without its slow structured sort."""
+    o = np.lexsort(p.T[::-1])
+    s = p[o]
+    keep = np.ones(len(s), bool)
+    keep[1:] = (s[1:] != s[:-1]).any(1)
+    if not return_inverse:
+        return s[keep]
+    inv = np.empty(len(p), np.intp)
+    inv[o] = np.cumsum(keep) - 1
+    return s[keep], inv
+
+
 def best_xy_angle(points):
     """Rotation (degrees, about Z) that gives the minimum-area XY bounding box.
     The STLs come out of CAD at arbitrary world rotations; this re-squares them.
@@ -50,7 +65,7 @@ def best_xy_angle(points):
         area = (x.max(0) - x.min(0)) * (y.max(0) - y.min(0))
         return float(angles[int(np.argmin(area))])
 
-    pts = np.unique(np.round(xy, 0), axis=0)  # 1 mm grid, usually a few thousand points
+    pts = unique_rows(np.round(xy, 0))  # 1 mm grid, usually a few thousand points
     if len(pts) > 20000:
         pts = pts[np.random.default_rng(0).choice(len(pts), 20000, replace=False)]
     coarse = sweep(pts, np.arange(0, 90, 0.5))
@@ -59,7 +74,7 @@ def best_xy_angle(points):
     rx = xy[:, 0] * math.cos(a) - xy[:, 1] * math.sin(a)
     ry = xy[:, 0] * math.sin(a) + xy[:, 1] * math.cos(a)
     band = (rx < rx.min() + 3) | (rx > rx.max() - 3) | (ry < ry.min() + 3) | (ry > ry.max() - 3)
-    edge = np.unique(xy[band], axis=0)
+    edge = unique_rows(xy[band])
     if len(edge) > 50000:
         edge = edge[np.random.default_rng(0).choice(len(edge), 50000, replace=False)]
     fine = sweep(edge, np.arange(coarse - 0.6, coarse + 0.6, 0.01))
@@ -82,6 +97,7 @@ class StatsCache:
         self.root = root
         self.cache_file = cache_file
         self.data = {}
+        self.lock = threading.Lock()
         if os.path.exists(cache_file):
             with open(cache_file, encoding="utf-8") as f:  # older caches also keyed by mtime: drop it
                 self.data = {k if k.count("|") == 1 else k.rsplit("|", 1)[0]: v for k, v in json.load(f).items()}
@@ -91,11 +107,18 @@ class StatsCache:
         return f"{rel}|{os.stat(os.path.join(self.root, rel)).st_size}"
 
     def get(self, rel):
+        """Thread-safe. The lock covers only the dict and the file, so a request never waits on the
+        background warm-up's part; two threads asking for the same new part both compute it, harmlessly."""
         key = self._key(rel)
-        if key not in self.data or "topx" not in self.data[key]:
-            self.data[key] = self._compute(rel)
+        with self.lock:
+            hit = self.data.get(key)
+        if hit and "topx" in hit:
+            return hit
+        val = self._compute(rel)
+        with self.lock:
+            self.data[key] = val
             self.save()
-        return self.data[key]
+        return val
 
     def _compute(self, rel):
         tri = read_stl(os.path.join(self.root, rel))
@@ -177,6 +200,100 @@ def load_aligned(root, rel, stats):
     return tri
 
 
+# ---------------------------------------------------------------- light meshes for the 3D stack view
+
+def _cells(v, size):
+    q = np.round(v / size).astype(np.int64)
+    return (q[:, 0] << 42) + (q[:, 1] << 21) + q[:, 2]
+
+
+def _seen(tri, normals, area, px=1.0, slack=2.5):
+    """Triangles that can be seen from outside: some point of them is near the front from at least one of 26 sides.
+    Large triangles are looked at in many points (one per 2 mm2), so half-hidden ones stay."""
+    many = np.ceil(area / 2).astype(int)
+    of = np.concatenate([np.arange(len(tri)), np.repeat(np.arange(len(tri)), many)])
+    a, b = np.random.default_rng(0).random((2, len(of) - len(tri)))
+    a, b = np.where(a + b > 1, 1 - a, a), np.where(a + b > 1, 1 - b, b)
+    t = tri[of[len(tri):]]
+    centres = np.concatenate([tri.mean(1), t[:, 0] + a[:, None] * (t[:, 1] - t[:, 0]) + b[:, None] * (t[:, 2] - t[:, 0])])
+    keep, normals = np.zeros(len(tri), bool), normals[of]
+    for d in np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if x or y or z], float):
+        d /= np.linalg.norm(d)
+        a = np.cross(d, [0, 0, 1] if abs(d[2]) < .9 else [1, 0, 0])
+        a /= np.linalg.norm(a)
+        i = np.flatnonzero(normals @ d > -0.05)
+        if not len(i):
+            continue
+        p = centres[i]
+        u, w, h = np.floor(p @ a / px).astype(int), np.floor(p @ np.cross(d, a) / px).astype(int), p @ d
+        u, w = u - u.min(), w - w.min()
+        k = u * (w.max() + 1) + w
+        front = np.full(k.max() + 1, -np.inf)
+        np.maximum.at(front, k, h)
+        keep[of[i[h > front[k] - slack]]] = True
+    return keep
+
+
+def _faces(tri):
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    area = np.linalg.norm(n, axis=1) / 2
+    ok = area > 1e-9
+    return tri[ok], n[ok] / area[ok][:, None] / 2, area[ok]
+
+
+def _join(tri, normals, area, inv, reach):
+    """Corners with the same number in `inv` become one point, where the planes around them meet (least squares):
+    faces stay flat and edges sharp. It moves at most `reach` mm from their middle. -> (points, faces)"""
+    v, n, a, count = tri.reshape(-1, 3), np.repeat(normals, 3, 0), np.repeat(area, 3), np.bincount(inv)
+    mid = np.stack([np.bincount(inv, v[:, j]) for j in range(3)], 1) / count[:, None]
+    off = ((v - mid[inv]) * n).sum(1) * a
+    w, e = np.linalg.eigh(np.stack([np.bincount(inv, a * n[:, i] * n[:, j]) for i in range(3) for j in range(3)], 1).reshape(-1, 3, 3))
+    g = (e * np.stack([np.bincount(inv, off * n[:, j]) for j in range(3)], 1)[:, :, None]).sum(1)
+    step = (e * (g * np.where(w > 0.03 * w[:, 2:], 1 / np.maximum(w, 1e-12), 0))[:, None, :]).sum(2)
+    step *= np.minimum(1, reach / np.maximum(np.linalg.norm(step, axis=1), 1e-9))[:, None]
+    f = inv.reshape(-1, 3)
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+    return mid + step, f[np.unique(np.sort(f, 1), axis=0, return_index=True)[1]]
+
+
+def light(tri, flat=12.0):
+    """A small copy of a part for the 3D view: without what is hidden inside, points joined per 1.5 mm cell (0.6 mm
+    on thin parts: the fronts, with their engraving), then inside flat faces per `flat` mm. -> (vertices float32, faces uint32)"""
+    fine = 0.6 if np.ptp(tri.reshape(-1, 3), axis=0).min() < 20 else 1.5
+    if len(tri) > 1e6:  # the XL modules have 7 million triangles: snap to 0.25 mm first, in slices so the memory stays small
+        small = []
+        for i in range(0, len(tri), 500_000):
+            q = np.round(tri[i:i + 500_000] * 4).astype(np.int32)
+            a, b, c = q[:, 0], q[:, 1], q[:, 2]
+            small.append(q[(a != b).any(1) & (b != c).any(1) & (a != c).any(1)])
+        tri = np.concatenate(small) / 4
+    tri, n, area = _faces(tri)
+    k = _seen(tri, n, area)
+    v, f = _join(tri[k], n[k], area[k], np.unique(_cells(tri[k].reshape(-1, 3), fine), return_inverse=True)[1], fine)
+    tri, n, area = _faces(v[f])
+    _, weld = np.unique(_cells(tri.reshape(-1, 3), 0.001), return_inverse=True)
+    corner = np.repeat(n, 3, 0)
+    around = np.stack([np.bincount(weld, corner[:, j]) for j in range(3)], 1)
+    size = np.linalg.norm(around, axis=1)
+    point = np.zeros((len(size), 3))
+    point[weld] = tri.reshape(-1, 3)
+    around /= np.maximum(size, 1e-9)[:, None]
+    # a point inside a flat face joins only others of its own plane: normal and offset are part of its cell
+    plane = np.round(np.concatenate([around * 50, (around * point).sum(1)[:, None] * 5], 1)).astype(np.int64)
+    key = np.where(size / np.bincount(weld) > 0.9999, _cells(point, flat) * 1000003 + plane @ np.array([7919, 104729, 1299709, 15485863]), -1 - np.arange(len(size)))
+    for _ in range(8):  # joining can pull a triangle over the hole next to it: the points of every turned triangle stay as they were
+        inv = np.unique(key, return_inverse=True)[1][weld]
+        v, f = _join(tri, n, area, inv, fine)
+        t = v[inv].reshape(-1, 3, 3)
+        now = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        turned = np.unique(weld.reshape(-1, 3)[(now * n).sum(1) < 0.7 * np.linalg.norm(now, axis=1) - 1e-9])
+        if not len(turned):
+            break
+        key[turned] = -1 - turned
+    used, f = np.unique(f, return_inverse=True)
+    return v[used].astype("<f4"), f.reshape(-1, 3).astype("<u4")
+
+
 # ---------------------------------------------------------------- 3MF writing
 
 CONTENT_TYPES = (
@@ -197,11 +314,13 @@ RELS = (
 
 
 def _mesh_xml(tri):
-    """Deduplicate vertices and emit <mesh> XML. C-level % formatting keeps this fast."""
+    """Deduplicate vertices and emit <mesh> XML. C-level % formatting keeps this fast.
+    Coordinates keep 1e-6 mm: CAD STLs carry sub-micron triangles, and welding at 1e-3 mm
+    collapses thousands of them into degenerate faces that the slicer reports as non-manifold edges."""
     flat = tri.reshape(-1, 3)
-    verts, inv = np.unique(np.round(flat, 3), axis=0, return_inverse=True)
+    verts, inv = unique_rows(np.round(flat, 6), return_inverse=True)
     inv = inv.reshape(-1, 3)
-    v_xml = ('<vertex x="%.3f" y="%.3f" z="%.3f"/>\n' * len(verts)) % tuple(verts.ravel())
+    v_xml = ('<vertex x="%.6f" y="%.6f" z="%.6f"/>\n' * len(verts)) % tuple(verts.ravel())
     t_xml = ('<triangle v1="%d" v2="%d" v3="%d"/>\n' * len(inv)) % tuple(inv.ravel())
     return f"<mesh><vertices>\n{v_xml}</vertices><triangles>\n{t_xml}</triangles></mesh>"
 
@@ -237,8 +356,10 @@ def printable_size(project, default):
         return tuple(default)
 
 
-def verify_3mf(path, bed=None, tol=0.05, reach=None):
+def verify_3mf(path, bed=None, tol=0.05, reach=None, tries=4):
     """Read an exported 3MF the way the slicer does and list every piece that is not entirely on its plate.
+    Retries like read_stl: right after writing a large file, Google Drive can serve it truncated for a moment
+    (seen once as "File is not a zip file" on a 55 MB H2C export that was intact a minute later).
 
     Independent of how the file was written: plate N is taken from model_settings.config, the plate grid
     from the project's printable_area (Bambu/Orca: stride = 1.2 x bed, ceil(sqrt(plates)) columns, x right,
@@ -246,6 +367,16 @@ def verify_3mf(path, bed=None, tol=0.05, reach=None):
     reach = (x, y, w, d): the part of each plate the printer can print on (one nozzle of a dual-nozzle
     printer), relative to the plate's corner; default the whole plate.
     Returns [] when every piece is inside, else [{plate, name, overhang_mm}]."""
+    for i in range(tries):
+        try:
+            return _verify_3mf(path, bed, tol, reach)
+        except (zipfile.BadZipFile, OSError):
+            if i == tries - 1:
+                raise
+            time.sleep(1.5)
+
+
+def _verify_3mf(path, bed, tol, reach):
     import re
     with zipfile.ZipFile(path) as z:
         model = z.read("3D/3dmodel.model").decode()
@@ -286,8 +417,14 @@ def verify_3mf(path, bed=None, tol=0.05, reach=None):
     return problems
 
 
-def write_3mf(path, objects, plates, bed, title="", project=None):
-    """objects: [{name, mesh (tri array at print orientation, min corner at origin), extruder (1-based)}]
+CUBE = np.array([[[int(c) for c in p] for p in t.split()] for t in (
+    "000 110 100", "000 010 110", "001 101 111", "001 111 011", "000 100 101", "000 101 001",
+    "010 111 110", "010 011 111", "000 001 011", "000 011 010", "100 111 101", "100 110 111")], dtype=float)
+
+
+def write_3mf(path, objects, plates, bed, title="", project=None, slicer=""):
+    """objects: [{name, mesh (tri array at print orientation, min corner at origin), extruder (1-based),
+                blocker (optional (x0, y0, x1, y1): no supports in there, over the whole height)}]
     plates:  [{name, items: [(object_index, x, y, rot_deg)]}]  positions are plate-local, bottom-left based
     bed:     (x, y) size used to offset plates the way the slicer does; overridden by the project's
              printable_area when a project config is given (the slicer lays plates out by its own bed).
@@ -297,7 +434,8 @@ def write_3mf(path, objects, plates, bed, title="", project=None):
     which Bambu Studio, OrcaSlicer and Anycubic Slicer Next all load."""
     head = f'<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" {MODEL_NS}>\n'
     app = "BambuStudio-" + ((project or {}).get("version") or "02.08.00.06")  # slicers only load plates/config from files they recognise as their own
-    model = [head, f'<metadata name="Application">{app}</metadata>\n<metadata name="BambuStudio:3mfVersion">1</metadata>\n',
+    orca = '<metadata name="OrcaSlicer">2.3.0</metadata>\n' if slicer == "orca" else ""  # without it OrcaSlicer 2.5 takes a "BambuStudio" file as geometry only: no supports, presets or colours
+    model = [head, f'<metadata name="Application">{app}</metadata>\n<metadata name="BambuStudio:3mfVersion">1</metadata>\n{orca}',
              f'<metadata name="Title">{escape(title)}</metadata>\n<resources>\n']
     build, settings, assemble, files, rels, plate_cfg = [], [], [], {}, [], []
     # each mesh is stored once (3D/Objects/object_N.model); every printed piece is its own top-level object that
@@ -307,9 +445,13 @@ def write_3mf(path, objects, plates, bed, title="", project=None):
         mesh_id = k + 1
         mesh_id_of[k] = mesh_id
         sub = f"3D/Objects/object_{mesh_id}.model"
-        files[sub] = f'{head}<metadata name="BambuStudio:3mfVersion">1</metadata>\n<resources>\n<object id="{mesh_id}" p:UUID="{_uuid(mesh_id)}" type="model">{_mesh_xml(obj["mesh"])}</object>\n</resources>\n<build/>\n</model>\n'
+        block = ""
+        if obj.get("blocker"):
+            lo, hi = np.array([*obj["blocker"][:2], 0.0]), np.array([*obj["blocker"][2:], obj["mesh"][..., 2].max()])
+            block = f'<object id="{len(objects) + mesh_id}" p:UUID="{_uuid(len(objects) + mesh_id)}" type="model">{_mesh_xml(lo + CUBE * (hi - lo))}</object>\n'
+        files[sub] = f'{head}<metadata name="BambuStudio:3mfVersion">1</metadata>\n<resources>\n<object id="{mesh_id}" p:UUID="{_uuid(mesh_id)}" type="model">{_mesh_xml(obj["mesh"])}</object>\n{block}</resources>\n<build/>\n</model>\n'
         rels.append(f'<Relationship Target="/{sub}" Id="rel-{mesh_id}" Type="{REL_MODEL}"/>')
-    oid = len(objects)
+    oid = 2 * len(objects)
     grid = printable_size(project, bed)
     for pi, plate in enumerate(plates):
         ox, oy = plate_origin(pi, len(plates), grid)
@@ -320,13 +462,16 @@ def write_3mf(path, objects, plates, bed, title="", project=None):
             oid += 1
             obj, mesh_id = objects[k], mesh_id_of[k]
             name, ext = escape(obj["name"]), int(obj.get("extruder", 1))
-            model.append(f'<object id="{oid}" p:UUID="{_uuid(oid)}" type="model">\n<components>\n'
-                         f'<component p:path="/3D/Objects/object_{mesh_id}.model" objectid="{mesh_id}" p:UUID="{_uuid(100000 + oid)}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n</components>\n</object>\n')
+            volumes = [(mesh_id, "normal_part", name, 100000)] + ([(len(objects) + mesh_id, "support_blocker", "no supports here", 300000)] if obj.get("blocker") else [])
+            model.append(f'<object id="{oid}" p:UUID="{_uuid(oid)}" type="model">\n<components>\n' + "".join(
+                f'<component p:path="/3D/Objects/object_{mesh_id}.model" objectid="{v}" p:UUID="{_uuid(u + oid)}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n' for v, _, _, u in volumes)
+                + '</components>\n</object>\n')
             cfg_meta = "".join(f'<metadata key="{escape(kk)}" value="{escape(str(v))}"/>\n' for kk, v in (obj.get("config") or {}).items())
-            settings.append(f'<object id="{oid}">\n<metadata key="name" value="{name}"/>\n<metadata key="extruder" value="{ext}"/>\n{cfg_meta}'
-                            f'<part id="{mesh_id}" subtype="normal_part">\n<metadata key="name" value="{name}"/>\n<metadata key="extruder" value="{ext}"/>\n'
-                            f'<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n'
-                            f'<mesh_stat edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>\n</part>\n</object>\n')
+            settings.append(f'<object id="{oid}">\n<metadata key="name" value="{name}"/>\n<metadata key="extruder" value="{ext}"/>\n{cfg_meta}' + "".join(
+                f'<part id="{v}" subtype="{kind}">\n<metadata key="name" value="{label}"/>\n<metadata key="extruder" value="{ext}"/>\n'
+                f'<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n'
+                f'<mesh_stat edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>\n</part>\n' for v, kind, label, _ in volumes)
+                + '</object>\n')
             a = math.radians(rot)
             c, s = math.cos(a), math.sin(a)
             tf = f"{c:.6f} {s:.6f} 0 {-s:.6f} {c:.6f} 0 0 0 1 {ox + x:.3f} {oy + y:.3f} 0"  # rotate about Z, then translate
@@ -350,14 +495,7 @@ def write_3mf(path, objects, plates, bed, title="", project=None):
 
 
 if __name__ == "__main__":  # self-check: a unit cube round-trips through the writer
-    cube = np.array([
-        [[0, 0, 0], [1, 1, 0], [1, 0, 0]], [[0, 0, 0], [0, 1, 0], [1, 1, 0]],
-        [[0, 0, 1], [1, 0, 1], [1, 1, 1]], [[0, 0, 1], [1, 1, 1], [0, 1, 1]],
-        [[0, 0, 0], [1, 0, 0], [1, 0, 1]], [[0, 0, 0], [1, 0, 1], [0, 0, 1]],
-        [[0, 1, 0], [1, 1, 1], [1, 1, 0]], [[0, 1, 0], [0, 1, 1], [1, 1, 1]],
-        [[0, 0, 0], [0, 0, 1], [0, 1, 1]], [[0, 0, 0], [0, 1, 1], [0, 1, 0]],
-        [[1, 0, 0], [1, 1, 1], [1, 0, 1]], [[1, 0, 0], [1, 1, 0], [1, 1, 1]],
-    ], dtype=float)
+    cube = CUBE
     assert abs(mesh_volume(cube) - 1.0) < 1e-9
     for deg in (0, 10, 30, 45, 60):
         rot = rotate_z(cube * 100, deg)
@@ -388,4 +526,21 @@ if __name__ == "__main__":  # self-check: a unit cube round-trips through the wr
     assert [(b["plate"], b["overhang_mm"]) for b in bad] == [(2, 30.0)], bad
     write_3mf(p, [{"name": "cube", "mesh": cube * 50}], [{"name": "p1", "items": [(0, 10, 10, 0)]}, {"name": "p2", "items": [(0, 270, 260, 90)]}], (330, 320), "t", proj)
     assert verify_3mf(p) == [], verify_3mf(p)  # rotated 90 deg about its corner, still inside
+    real, seen = _verify_3mf, []
+    def _verify_3mf(*a):  # truncated on the first read, as Google Drive served it once: the retry reads it again
+        seen.append(1)
+        if len(seen) == 1:
+            raise zipfile.BadZipFile("File is not a zip file")
+        return real(*a)
+    assert verify_3mf(p) == [] and len(seen) == 2
+    _verify_3mf = real
+    # the small copy of a finely meshed block keeps its size, its volume and its flat faces
+    u, v = (g.ravel() for g in np.meshgrid(np.arange(0, 40, 0.5), np.arange(0, 40, 0.5)))
+    corner = [np.stack([u + i - 20, v + j - 20, np.full(u.size, 20.0)], 1) for i, j in ((0, 0), (0.5, 0), (0.5, 0.5), (0, 0.5))]
+    face = np.concatenate([np.stack([corner[0], corner[1], corner[2]], 1), np.stack([corner[0], corner[2], corner[3]], 1)])
+    half = [face, face[..., [2, 0, 1]], face[..., [1, 2, 0]]]
+    block = np.concatenate(half + [-h[:, ::-1] for h in half])
+    p, f = light(block)
+    assert abs(mesh_volume(block) - 64000) < 1 and abs(mesh_volume(p[f].astype(float)) - 64000) < 300, mesh_volume(p[f].astype(float))
+    assert len(f) < len(block) / 20 and np.allclose([p.min(0), p.max(0)], [[-20] * 3, [20] * 3], atol=0.05), (len(f), len(block))
     print("mesh.py self-check ok")

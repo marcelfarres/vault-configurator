@@ -3,7 +3,7 @@
     python -X utf8 deploy/smoke_test.py http://<nas>:8765
 
 Checks, against the real server and the real archive it mounts:
-  1. /api/meta answers and the archive is indexed (733 STL files for the full VAULT archive)
+  1. /api/meta answers and the archive is indexed (733 STL files in the first full archive, 792 in November 2026)
   2. a demo stack resolves to parts that all have a file
   3. the plan places every piece that fits a printer (placed + unplaceable == pieces)
   4. an export runs to completion, writes one 3MF per printer used, and reading each file back the way
@@ -33,7 +33,7 @@ def main():
     t0 = time.time()
     meta = call("/api/meta")
     assert meta["files"] > 0, f"no STL files indexed: is the archive mounted? ({BASE})"
-    print(f"1 ok  {meta['files']} STL files indexed{'' if meta['files'] == 733 else '  (expected 733 for the full archive)'}")
+    print(f"1 ok  {meta['files']} STL files indexed{'' if meta['files'] >= 733 else '  (expected 733 or more for the full archive)'}")
     for _ in range(40):  # the pictures are generated in the background at start-up
         a = call("/api/meta").get("assets") or {}
         if a.get("help", 0) >= 26 and a.get("sheets", 0) >= 14:

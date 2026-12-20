@@ -17,6 +17,8 @@ HELP_PAGES = {
     "backbone": ("04", 1), "wheels": ("04", 3), "wheels-feet": ("04", 6), "connectors": ("04", 9), "stationary-handle": ("04", 12),
     "pullout-handle": ("04", 14), "pegboard": ("04", 15), "casters": ("04", 17), "wall-mount": ("05", 1), "under-table": ("05", 10),
 }
+# since November 2026 the four booklets are one PDF: pages before each booklet in it
+MERGED = {"01": 1, "02": 23, "04": 38, "05": 55}
 SHEETS = ["facade-only-s1", "facade-only-s2", "facade-only-s4", "facade-only-m1", "facade-only-m2", "facade-only-m4", "facade-only-l1",
           "facade-only-l2", "facade-only-l4", "facade-only-xl1", "sustainer-sheets-s", "sustainer-sheets-m", "sustainer-sheets-l", "sustainer-sheets-xl"]
 SITE = "https://www.ussadesign.com"
@@ -42,24 +44,31 @@ def help_pages(archive, out_dir, log=print):
         log("assets: " + STATUS["errors"][-1])
         return
     os.makedirs(out_dir, exist_ok=True)
-    pdfs = {os.path.basename(p)[:2]: p for p in glob.glob(os.path.join(archive, "*.pdf"))}
-    if not pdfs:
-        STATUS["errors"].append(f"no PDF manuals found in the archive folder ({archive})")
-    readers = {}
+    paths = glob.glob(os.path.join(glob.escape(archive), "*.pdf"))
+    pdfs = {os.path.basename(p)[:2]: (p, 0) for p in paths}
+    merged = next((p for p in paths if re.match(r"(?i)instructions manual", os.path.basename(p))), None)
+    if merged:
+        pdfs.update({num: (merged, before) for num, before in MERGED.items()})
+    readers, done = {}, 0
     for topic, (num, page) in todo.items():
-        src = pdfs.get(num)
+        src, before = pdfs.get(num, (None, 0))
         if not src:
             continue
+        page += before
         try:
             reader = readers.setdefault(src, PdfReader(src))
             img = reader.pages[page - 1].images[0]  # needs Pillow
             with open(os.path.join(out_dir, topic + ".jpg"), "wb") as f:
                 f.write(img.data)
+            done += 1
         except Exception as e:  # a page without an image, a locked PDF, Pillow missing: say so
             msg = f"help picture {topic} ({os.path.basename(src)} p.{page}): {type(e).__name__}: {e}"
             STATUS["errors"].append(msg)
             log("assets: " + msg)
-    log(f"assets: manual pages extracted for {len(todo)} help topics")
+    if done < len(todo):
+        STATUS["errors"].append(f"{len(todo) - done} of {len(todo)} help pictures missing: "
+                                + ("some manual pages could not be read" if paths else "no PDF manual in the archive folder"))
+    log(f"assets: manual pages extracted for {done} of {len(todo)} help topics")
 
 
 def render_sheets(out_dir, log=print):

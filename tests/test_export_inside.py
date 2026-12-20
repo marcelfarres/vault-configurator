@@ -5,7 +5,8 @@ stacks in each printer mode, then reads each 3MF back the way the slicer does (m
 checks the piece accounting. Needs the archive (VAULT_ARCHIVE or next to vault-configurator); uses
 the installed slicers' presets when there are any, like the UI does.
 
-Run:  python -X utf8 vault-configurator/tests/test_export_inside.py      (several minutes)"""
+Run:  python -X utf8 vault-configurator/tests/test_export_inside.py      (several minutes)
+Name printer modes (both h2c kobrax h2c-right) to run only those, for example one per terminal."""
 import copy
 import os
 import sys
@@ -55,7 +56,7 @@ def settings_for(mode):
 
 def main():
     failures, checked = [], 0
-    for mode in ("both", "h2c", "kobrax", "h2c-right"):
+    for mode in sys.argv[1:] or ("both", "h2c", "kobrax", "h2c-right"):
         s = settings_for(mode)
         for name, stack in STACKS.items():
             body = {"stack": {**stack, "name": f"selftest-{name}-{mode}"}, "settings": s, "overrides": {}}

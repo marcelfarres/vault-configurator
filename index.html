@@ -5,12 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VAULT configurator</title>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="/i18n.js"></script>
+<script src="/i18n/zh-CN.js"></script>
 <style>
 :root{--bg:#141516;--panel:#1d1f21;--panel2:#242729;--line:#33373a;--text:#e8e6e1;--muted:#9a9a93;--accent:#e0a96d;--ok:#8fd19e;--warn:#f0b35b;--bad:#f07a7a}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
 header{padding:12px 22px;border-bottom:1px solid var(--line);display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
+a{color:var(--accent)}
 header h1{margin:0;font-size:20px;letter-spacing:.14em}
+#language{margin-left:auto;flex-shrink:0}
 header .sub{color:var(--muted);font-size:13px}
 nav{display:flex;gap:6px;padding:12px 22px 0}
 nav button{background:var(--panel);border:1px solid var(--line);border-bottom:none;border-radius:8px 8px 0 0;padding:8px 16px;color:var(--muted)}
@@ -20,7 +24,8 @@ main{padding:14px 22px}
 .tab{display:none}
 .tab.active{display:block}
 .cols{display:grid;grid-template-columns:minmax(420px,520px) 1fr;gap:18px}
-@media(max-width:1100px){.cols{grid-template-columns:1fr}}
+@media(max-width:1100px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){header{padding:12px;gap:8px 12px}header .sub{flex-basis:100%}#language{order:-1}header h1{order:-2}nav{padding:12px 12px 0;gap:3px}nav button{padding:8px 4px;flex:1;font-size:12px}nav button b{margin-right:3px}main{padding:12px}section{padding:12px;overflow-x:auto}.layer .title{gap:8px}.layer .title>span:last-child{flex-shrink:0}}
 section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:16px}
 section h2{margin:0 0 10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
 h3{margin:12px 0 6px;font-size:13px;color:var(--muted);font-weight:600}
@@ -43,6 +48,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 td input[type=number]{width:56px;padding:2px 4px}
 td select{padding:2px 4px;max-width:100%;width:100%}
 tr.sub td{padding-left:22px;color:var(--muted)}
+[hidden]{display:none!important}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:10px}
 .card{background:var(--panel2);border-radius:8px;padding:10px}
 .card b{display:block;font-size:20px}
@@ -61,7 +67,7 @@ details summary{cursor:pointer;color:var(--muted)}
 .svgtxt{font:30px system-ui;fill:#b5b5ae}
 .progress{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0}
 .progress div{height:100%;background:var(--accent);width:0;transition:width .3s}
-#pop{position:fixed;z-index:50;max-width:420px;max-height:85vh;overflow:auto;background:#2a2d30;border:1px solid #555;border-radius:8px;padding:10px 12px;font-size:13px;box-shadow:0 8px 30px #0008;display:none}
+#pop{position:fixed;z-index:50;max-width:min(420px,calc(100vw - 16px));max-height:85vh;overflow:auto;background:#2a2d30;border:1px solid #555;border-radius:8px;padding:10px 12px;font-size:13px;box-shadow:0 8px 30px #0008;display:none}
 #pop img{display:block;max-width:400px;margin-top:8px;border-radius:6px}
 #helpPanel{min-height:520px}#helpBody{max-height:620px;overflow:auto}
 #helpBody>b{color:var(--accent);display:block;margin-bottom:4px}#helpBody img,#pop img{display:block;max-width:100%;max-height:420px;margin-top:8px;border-radius:6px;cursor:zoom-in}
@@ -75,19 +81,49 @@ table.opts td{vertical-align:middle}table.opts td:first-child{white-space:nowrap
 .helpimgs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
 .helpimgs img{height:70px;border-radius:5px;cursor:zoom-in;border:1px solid var(--line)}
 .linear{max-width:1100px}
-.thumb{display:inline-block;vertical-align:middle;margin:1px 4px 1px 0;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;cursor:zoom-in}
-.thumb img{width:100%;height:100%;display:block;mix-blend-mode:multiply}
+.thumb{display:inline-block;vertical-align:middle;margin:1px 4px 1px 0;background:#e9eaec;border-radius:4px;cursor:zoom-in}
+.thumb i{display:block;width:100%;height:100%;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.thumb img{width:100%;height:100%;display:block;margin:0!important;mix-blend-mode:multiply} /* #helpBody img and #pop img are for the manual pages */
 details{margin:8px 0}details>summary{padding:4px 0}details[open]>summary{color:var(--accent)}
 .thumbs{display:flex;flex-wrap:wrap;gap:2px;align-items:center}
 .swatches{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .chipbtn{width:26px;height:26px;border-radius:13px;border:2px solid #555;padding:0;cursor:pointer}.chipbtn.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+#printPlates{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.pcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.pcard.done{border-style:dashed;background:none}.pcard.done svg,.pcard.done .thumbs{opacity:.35}
+.pcard .head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.pcard .head b{font-size:18px}
+.pcard .head label{margin:0;color:var(--text);font-weight:600;white-space:nowrap}.pcard .head input{width:18px;height:18px}
+.pcard .file{overflow-wrap:anywhere}
+.pcard svg{display:block;width:100%;max-height:220px;margin:8px 0;background:#1a1c1e;border-radius:6px}
+.pcard ol{margin:6px 0 0;padding-left:22px;font-size:13px}.pcard li{overflow-wrap:anywhere}
+tr.have td{color:var(--muted)}tr.have td:nth-child(2){text-decoration:line-through}
+#ai code,#ai pre{display:block;background:var(--panel2);border-radius:6px;padding:8px 10px;margin:0;font-size:12px;overflow-wrap:anywhere;white-space:pre-wrap;max-width:900px}
+.aimsg{display:flex;gap:10px;align-items:baseline;border:1px solid var(--accent);border-radius:8px;padding:8px 12px;margin-bottom:10px}
+#viewTools{margin-bottom:8px}#viewTools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+#stage3d canvas{display:block;width:100%;height:min(72vh,760px);border-radius:8px;background:#e9eaec;cursor:grab}
 .partpic{display:inline-flex;flex-direction:column;align-items:center;font-size:11px;color:var(--muted);margin:4px 6px 0 0;max-width:80px;text-align:center}
 </style>
 </head>
 <body>
-<header><h1>VAULT</h1><span class="sub">stack composer · bill of materials · 3MF plate export</span><span id="meta" class="sub"></span></header>
-<nav><button data-tab="stack"><b>1</b>Stack</button><button data-tab="parts"><b>2</b>Parts &amp; hardware</button><button data-tab="plates"><b>3</b>Plates &amp; export</button></nav>
+<header><h1>VAULT</h1><span class="sub">stack composer · bill of materials · 3MF plate export</span><span id="meta" class="sub"></span><button id="aiOpen" class="small" aria-expanded="false" aria-controls="ai">Assistant</button><select id="language" aria-label="Language" hidden></select></header>
+<nav><button data-tab="stack"><b>1</b>Stack</button><button data-tab="parts"><b>2</b>Parts &amp; hardware</button><button data-tab="plates"><b>3</b>Plates &amp; export</button><button data-tab="print"><b>4</b>Print</button></nav>
 <main>
+<section id="stackBar"><div class="row"><label data-help="stackFile">My stacks <select id="stackPick"></select></label>
+ <button id="stackNew">+ New stack</button><button id="stackCopy">Duplicate</button><button id="stackDelete">Delete</button>
+ <button id="saveStack" data-help="stackFile">Save as file</button><label data-help="stackFile">Open a file <input type="file" id="loadStack" accept=".json,application/json"></label>
+ <span id="stackFileStatus" class="note" role="status">Every change is saved by itself, in this browser.</span></div></section>
+<section id="ai" hidden>
+ <h2>Assistant</h2>
+ <p class="note">Let your own AI assistant (Claude Code, or another one that speaks MCP) build and change this stack with you. You see each change here with its reason, and you can undo it. The assistant works only on the stack that is open; nothing is sent anywhere until you connect one.</p>
+ <div class="row"><button id="aiConnect" class="primary">Connect an assistant</button><button id="aiStop" hidden>Disconnect</button><span id="aiStatus" class="note"></span></div>
+ <div id="aiHow" hidden>
+  <p class="note">Claude Code: paste this in a terminal, then start Claude Code and ask for example "make a 4-layer S cart with wheels".</p>
+  <div class="row"><code id="aiCommand" translate="no"></code><button id="aiCopy" class="small">Copy</button></div>
+  <p class="note">Other assistants: add an MCP server of type "streamable HTTP" with this address and header.</p>
+  <pre id="aiOther" translate="no"></pre>
+ </div>
+</section>
+<div id="aiLog" role="status"></div>
 
 <!-- ============================ 1 STACK ============================ -->
 <div class="tab" id="tab-stack"><div class="cols">
@@ -104,7 +140,7 @@ details{margin:8px 0}details>summary{padding:4px 0}details[open]>summary{color:v
   <div class="row"><label data-help="roof">Type <select id="roofType">
     <option value="none">none</option><option value="grid">Gridfinity grid roof</option><option value="table">Table roof</option>
     <option value="bowl">Bowl roof</option><option value="undertable">Under-table mount roof</option><option value="heavyweight">Heavyweight roof (L/XL)</option></select></label>
-   <label data-help="topHandle"><input type="checkbox" id="topHandle" checked> Top handle (grid roof)</label></div>
+   <label data-help="topHandle">Top handle (grid roof) <select id="topHandle"><option value="">none</option><option value="std">standard</option><option value="tall">taller (61 mm)</option></select></label></div>
   <h3 data-help="mods">Modifications <span class="note" data-help="backboneRule">(designer's advice: 2U right above the base and right below the roof)</span></h3>
   <div class="row">
    <label data-help="base"><input type="checkbox" data-mod="base"> Base</label>
@@ -122,14 +158,17 @@ details{margin:8px 0}details>summary{padding:4px 0}details[open]>summary{color:v
    <p class="note"><b>PDF:</b> on the VAULT page press <b>Export</b> (the site prints its "Your build" summary as a PDF) and load that file here. The PDF lists modules and facades but not their order or the depth, so check the layer order afterwards.</p>
    <div class="row"><input type="file" id="importPdf" accept=".pdf,application/pdf"><span id="importStatus" class="note"></span></div>
    <p class="note"><b>JSON:</b> or open DevTools → Console on the VAULT page, run <code>localStorage["vault-composer-v1"]</code> and paste the result (keeps the layer order).</p>
-   <textarea id="importBox" placeholder='{"version":2,"layers":[{"type":"Drawers","layout":"S","height":2,"facades":[[1,1]]}]}'></textarea>
+   <textarea id="importBox" translate="no" placeholder='{"version":2,"layers":[{"type":"Drawers","layout":"S","height":2,"facades":[[1,1]]}]}'></textarea>
    <button id="importBtn">Import layers</button></details>
  </section>
 </div>
 <div>
  <section>
   <h2>What you are building</h2>
-  <p class="note">Front view built from the designer's own render sheets, as on ussadesign.com (original finish); roof, base, wheels and handle are drawn to the same scale around it. Parts mounted on the back (backbone, pegboards, wall mounts, connectors, stationary handle) appear in a separate BACK view.</p>
+  <div class="row" id="viewTools"><button id="view3d" class="small" aria-pressed="false">3D</button><button id="viewFlat" class="small" aria-pressed="false">Front drawing</button>
+   <span id="turns"><button class="small" data-look="front">from the front</button> <button class="small" data-look="back">from the back</button> <button class="small" data-look="flat">straight on</button> <button class="small" id="shot">Save picture</button></span><span id="note3d" class="note" role="status"></span></div>
+  <div id="stage3d" hidden><canvas id="stack3d" aria-label="Your stack in 3D"></canvas><p class="note">Your own part files in your colours. Drag to turn, wheel to zoom, right-drag to move.</p></div>
+  <p class="note" id="flatNote">Front view built from the designer's own render sheets, as on ussadesign.com (original finish); roof, base, wheels and handle are drawn to the same scale around it. Parts mounted on the back (backbone, pegboards, wall mounts, connectors, stationary handle) appear in a separate BACK view.</p>
   <div id="schematic"></div>
   <div id="warnings"></div>
  </section>
@@ -153,8 +192,11 @@ details{margin:8px 0}details>summary{padding:4px 0}details[open]>summary{color:v
   <table id="parts"><thead><tr><th></th><th>Part</th><th>Group</th><th class="num">Qty</th><th>Colour</th><th class="num">g</th><th class="num">time</th><th>size mm</th><th>fits</th></tr></thead><tbody></tbody></table>
  </section>
  <section>
-  <h2>Hardware</h2>
-  <table id="hardware"><thead><tr><th>Item</th><th class="num">Qty</th><th>Where</th></tr></thead><tbody></tbody></table>
+  <h2>Hardware to buy</h2>
+  <div class="row"><label>Search in <select id="store"></select></label><span id="haveHardware" class="note"></span></div>
+  <p id="affiliateNote" class="note" hidden>These links are affiliate links: the maker of this tool gets a small part of what you pay, and your price stays the same.</p>
+  <table id="hardware"><thead><tr><th>Have it</th><th>Item</th><th class="num">Qty</th><th>Where</th><th>Buy</th></tr></thead><tbody></tbody></table>
+  <p class="note">A link opens a search for the item. Check size, head type and pack quantity before you buy.</p>
  </section>
 </div>
 
@@ -170,11 +212,7 @@ details{margin:8px 0}details>summary{padding:4px 0}details[open]>summary{color:v
    <div id="presetUpload" style="display:none">
     <h3>Send your slicer presets to this server</h3>
     <p class="note">This page runs on a server, which has no slicer of its own. Pick a slicer's settings folder on your computer: its printer, process and filament presets (yours and the built-in ones, JSON files only) are copied here. Pick it again whenever you change a preset in the slicer. Your browser asks to confirm the upload of many files.</p>
-    <table><thead><tr><th>Slicer</th><th>Windows (paste into the folder picker's address bar)</th><th>macOS (⌘⇧G in the picker)</th><th>Linux</th><th>On this server</th></tr></thead><tbody>
-     <tr><td>Bambu Studio</td><td><code>%APPDATA%\BambuStudio</code></td><td><code>~/Library/Application Support/BambuStudio</code></td><td><code>~/.config/BambuStudio</code></td><td id="up-bambu" class="note"></td></tr>
-     <tr><td>Anycubic Slicer Next</td><td><code>%APPDATA%\AnycubicSlicerNext</code></td><td><code>~/Library/Application Support/AnycubicSlicerNext</code></td><td><code>~/.config/AnycubicSlicerNext</code></td><td id="up-anycubic" class="note"></td></tr>
-     <tr><td>OrcaSlicer</td><td><code>%APPDATA%\OrcaSlicer</code></td><td><code>~/Library/Application Support/OrcaSlicer</code></td><td><code>~/.config/OrcaSlicer</code></td><td id="up-orca" class="note"></td></tr>
-    </tbody></table>
+    <table><thead><tr><th>Slicer</th><th>Windows (paste into the folder picker's address bar)</th><th>macOS (⌘⇧G in the picker)</th><th>Linux</th><th>On this server</th></tr></thead><tbody id="uploadRows"></tbody></table>
     <div class="row"><label>Slicer folder <input type="file" id="presetDir" webkitdirectory></label><span id="presetUploadStatus" class="note"></span></div>
    </div>
   </details>
@@ -199,9 +237,9 @@ details{margin:8px 0}details>summary{padding:4px 0}details[open]>summary{color:v
  </section>
  <section>
   <h2>Step 3 · Plates &amp; export</h2>
-  <p class="note">One 3MF project per printer, several plates inside, every plate a single filament. Parts of one colour are packed together (MaxRects, 90° rotation allowed); the biggest parts go to the biggest printer.</p>
-  <div class="row"><button id="planBtn">Preview plates</button><button id="exportBtn" class="primary">Export 3MF (one project per printer)</button><span id="exportStatus" class="note"></span></div>
-  <div class="row"><button id="saveStack" data-help="stackFile">Save stack (.json)</button><label data-help="stackFile">Load stack <input type="file" id="loadStack" accept=".json,application/json"></label><span id="stackFileStatus" class="note">a file to keep versions of a stack or share it; the stack.json in an export loads too</span></div>
+  <p class="note">One 3MF project per printer, several plates inside, every plate a single filament. Above 36 plates, the most Bambu Studio and OrcaSlicer open, the printer gets a second file. Parts of one colour are packed together (MaxRects, 90° rotation allowed); the biggest parts go to the biggest printer.</p>
+  <div class="row"><button id="planBtn">Preview plates</button><button id="exportBtn" class="primary">Export 3MF</button><span id="exportStatus" class="note"></span></div>
+  <div class="row" id="leftBox" hidden><label><input type="checkbox" id="onlyLeft" checked> <span id="leftText"></span></label></div>
   <div class="progress" id="progressBar" style="display:none"><div></div></div>
   <details><summary>Packing and estimate options</summary>
    <div class="row"><label data-help="mode">Send parts to <select id="mode"><option value="both">all printers (balance print time)</option></select></label>
@@ -221,14 +259,28 @@ details{margin:8px 0}details>summary{padding:4px 0}details[open]>summary{color:v
   </details>
  </section>
 </div></div>
+
+<!-- ============================ 4 PRINT ============================ -->
+<div class="tab" id="tab-print">
+ <section>
+  <h2>Progress</h2>
+  <div class="cards" id="printCards"></div>
+  <div class="progress"><div id="printBar"></div></div>
+  <div id="printNote"></div>
+  <div class="row" id="printTools"><label>Show <select id="printShow"><option value="">all plates</option><option value="todo">to print</option><option value="done">printed</option></select></label><button id="printReset" class="small">Start the checklist again</button></div>
+ </section>
+ <div id="printPlates"></div>
+</div>
 </main>
 <div id="pop"></div>
 <div id="lightbox"></div>
 <div id="viewer"><div class="bar"><b id="viewerTitle"></b><span id="viewerStatus" class="note"></span><span style="flex:1"></span><span class="note">drag to orbit · wheel to zoom · right-drag to pan</span><button id="viewerClose">Close</button></div><canvas id="viewerCanvas"></canvas></div>
 <script>
+VaultI18n.init();
+const raw=VaultI18n.raw;
 const $=s=>document.querySelector(s);
-const el=(t,a={},...c)=>{const n=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==='class')n.className=v;else if(k.startsWith('on'))n[k]=v;else if(v!==undefined&&v!==null)n.setAttribute(k,v)}for(const x of c)n.append(x);return n};
-const svg=(t,a={},...c)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const[k,v]of Object.entries(a))n.setAttribute(k,v);for(const x of c)n.append(x);return n};
+const el=(t,a={},...c)=>{const n=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==='class')n.className=v;else if(k.startsWith('on'))n[k]=v;else if(v!==undefined&&v!==null){if(['title','placeholder','label'].includes(k))VaultI18n.attribute(n,k,v);else n.setAttribute(k,v)}}for(const x of c)n.append(VaultI18n.text(x));return n};
+const svg=(t,a={},...c)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const[k,v]of Object.entries(a))n.setAttribute(k,v);for(const x of c)n.append(VaultI18n.text(x));return n};
 let META=null, PRESETS=null, SPOOLS=[], state=null, bom=null, timer=null;
 const PATTERN_NAME=p=>p.join('+')+'U';
 const LAYOUT_LABEL={S:'S',M:'M',L:'L',XL:'XL',SS:'L width · two S bays',SM:'XL width · S + M bays'};
@@ -240,7 +292,7 @@ const U='01. DRAWERS\\07. Universal\\',MOD='03. MODIFICATIONS\\';
 const HELP={
  depth:['Depth','Every module is 42 mm per grid unit deep plus 30 mm: 3 = 156 mm … 7 = 324 mm. All layers of a stack share the depth so they stack.','sizes.jpg'],
  type:['Drawers or sustainers','The two kinds of module in the system:','two-types.jpg',null,[
-  ['Drawers',"A module body with one or more pull-out boxes behind facades with a lock knob.",ctx=>[{n:'{M} Module {H}F',h:'drawers',l:'module body'},...(ctx.l&&ctx.l.type==='Drawers'?[...new Set(ctx.l.facades.flat())]:[ctx.H]).flatMap(u=>[{n:`{F}{D} Box ${u}F`,h:'drawers boxes',l:`${u}U box`},{n:[`{F}${u}F (Turn On Supports)`,`{F} Facade ${u}F`],h:'drawers',l:`${u}U facade`}])]],
+  ['Drawers',"A module body with one or more pull-out boxes behind facades with a lock knob.",ctx=>[{n:'{M} Module {H}F',h:'drawers',l:'module body'},...(ctx.l&&ctx.l.type==='Drawers'?[...new Set(ctx.l.facades.flat())]:[ctx.H]).flatMap(u=>[{n:[`{F}{D} Box ${u}F Upd`,`{F}{D} Box ${u}F`],h:'drawers boxes',l:`${u}U box`},{n:[`{F}${u}F (Turn On Supports)`,`{F} Facade ${u}F`],h:'drawers',l:`${u}U facade`}])]],
   ['Sustainers',"A box with a hinged lid (roof) and two latches; flat, with dividers, or sealed compartments.",[{n:['{F}{D} {H}F Flat Module','{F}{D} {H}F Module'],h:'sustainers',l:'sustainer body'},{n:['{F}{D} Roof','{F}{D} Roof Whole'],h:'sustainers {F} families',l:'lid'},{n:'{F}{H}F Facade',h:'sustainers',l:'facade'}]]]],
  width:['Width family','S 165 mm, M 254 mm, L 330 mm, XL 419 mm. L = two S side by side, XL = S + M, so those pairs can share a layer on an L or XL base.','stacking.jpg'],
  height:['Height','1U = 51.5 mm, 2U = 99.5 mm, 4U = 195.5 mm (no 3U, "everything divides by 2"). XL-width modules (XL and the S+M pair) exist only in 1U.','sizes.jpg'],
@@ -268,7 +320,7 @@ const HELP={
   ['Bowl roof',"A shallow tray on top for small items.",[{n:'{F}{D} Bowl Roof',h:'drawers roofs',l:'bowl roof'}]],
   ['Under-table mount roof',"Screws to the underside of a table; the stack slides on from below.",[{n:'{F}{D} Under Table Mount Roof',h:'drawers roofs',l:'under-table roof'}]],
   ['Heavyweight roof',"Thick roof with two bins and a handle; L and XL only.",[{n:['{F}{D} Heawyweight Roof','{F}{D} Heavyweight Roof Cut'],h:'roofs',l:'heavyweight roof'},[U+'Heawyweight Roof Handle.stl','handle'],[U+'Heawyweight Roof Insert.stl','insert']]]]],
- topHandle:['Top handle','Carry handle bolted through the grid roof (2 × M6 50 mm).','roofs.jpg',[[U+'Top Handle (Turn On Supports).stl','Top Handle']]],
+ topHandle:['Top handle','Carry handle bolted through the grid roof (2 × M6 50 mm). The taller one is 61 mm high instead of 51 mm, with more room for the hand; only newer downloads have it.','roofs.jpg',[{n:'Top Handle (Turn On Supports)',h:'drawers universal',l:'standard'},{n:'Top Handle Taller (Turn On Supports)',h:'drawers universal',l:'taller'}]],
  mods:['Modifications','Parts that turn the stack into a cart or wall unit: base with axle, wheels, feet, backbone with handles, pegboards, wall mounts.','mods-overview.jpg'],
  base:['Base','A thick bottom slab under the lowest module, in your base family and depth. Holds the M16 axle for the wheels and has M8 holes for casters.','wheels-feet.jpg',[{n:['{F}{D} Base','{F}{D} Base Whole'],h:'modifications base',l:'base'}]],
  wheels:['Wheels','Two Ø160 wheels: printed disc, cover and bushing, TPU tyre, 6205ZZ bearing and a shaft collar on the M16 rod through the base (a jig presses the bushings on).',['wheels.jpg','wheels-feet.jpg'],[[MOD+'Wheels\\Disk.stl','Disk'],[MOD+'Wheels\\Cover.stl','Cover'],[MOD+'Wheels\\Tyre (TPU).stl','Tyre (TPU)'],[MOD+'Wheels\\Bushing.stl','Bushing']]],
@@ -279,7 +331,7 @@ const HELP={
   ['none',"Modules just stack; no handle, pegboard or wall mount possible.",[]],
   ['wide (family width)',"One board per layer, as wide as the module (S/M/L/XL; 2F boards for 2U, two for 4U).",[{n:['{F}2F Backbone','{F}1F Backbone'],h:'backbone',l:'wide backbone'}]],
   ['universal (2 per layer)',"Two narrow boards per layer that fit every width, leaving the middle free for pegboards.",[[MOD+'Backbone\\Universal 2F Backbone.stl','Universal 2F backbone']]]]],
- pullout:['Pull-out handle','Telescopic trolley handle on two M16 rods sliding in the backbone, locked with knobs.','pullout-handle.jpg',[[MOD+'Pull-out Handle\\L Pull-out Handle.stl','L Pull-out Handle'],[MOD+'Backbone\\Handle Lock Knob Part 1.stl','Lock knob']]],
+ pullout:['Pull-out handle','Telescopic trolley handle on two M16 rods sliding in the backbone, locked with knobs.','pullout-handle.jpg',[{n:['{F} Pull-out Handle (With Heat Inserts)','{F} Pull-out Handle Part 1','{F} Pull-out Handle'],h:'pull-out handle',l:'handle'},[MOD+'Backbone\\Handle Lock Knob Part 1.stl','Lock knob']]],
  stationary:['Stationary handle','Fixed grab handle bolted through the backbone (8 × M4 60 mm).','stationary-handle.jpg',[[MOD+'Stationary Handle\\L Stationary Handle.stl','L Stationary Handle']]],
  connectors:['Module connectors','Small clips that join neighbouring modules through the backbone holes.','connectors.jpg',[[MOD+'Backbone\\Connector for Modules 1F.stl','Connector 1F'],[MOD+'Backbone\\Connector for Modules 2F.stl','Connector 2F']]],
  pegboard:['Pegboard','Attachment rails on the backbone that hold a pegboard panel on the back of the stack. The archive holds only the attachments: the panel itself you buy or print separately.','pegboard.jpg',null,[
@@ -290,14 +342,14 @@ const HELP={
  maxH:['Max part height','Tallest part this printer may print; defaults to its Z height.',null],
  mode:['Send parts to','Balance the estimated print time over all enabled printers, or send everything to one printer.',null],
  addPrinter:['Add printer','Pick a printer to add a row for it. Dual-nozzle Bambus are listed once per nozzle: each nozzle alone reaches only part of the plate, and the exported file sends every filament to that nozzle. "Custom printer" adds a row where you type the name and bed size; × removes a printer.',null],
- stackFile:['Stack file','Save writes the stack (layers, roof, modifications, depth, name) and your per-part colour choices to a .json file. Load replaces the current stack with one from such a file; your printers, filaments and presets stay as they are, so a stack shared by someone else prints with your setup.',null],
+ stackFile:['My stacks','Each stack keeps its own layers, part colours, checklist of printed plates and hardware at home. It saves itself in this browser after every change. Printers, filaments and presets are the same for all stacks. Two browser tabs can have two stacks open. A file is for a backup, another computer or another person; the stack.json in an export opens too.',null],
  groupBy:['Group plates by','Colour: all parts of a colour on a printer share plates, fewest plates. Module: a module\'s parts of one colour stay together.',null],
  spacing:['Part spacing','Gap between parts on a plate.',null],
  edge:['Bed edge','Keep-out margin at the bed edge (the slicer already handles its own exclusion zones).',null],
  machine:['Machine preset','The printer profile written into the project file (usually "<printer> <nozzle> nozzle").',null],
  defaultPreset:['Default process preset','The process preset the project opens with. Parts assigned another preset carry their differences as per-object settings.',null],
  spoolman:['Spoolman','URL of your Spoolman server; "Load spools" lists your spools so you can pick one per slot (name, colour and material are filled in).',null],
- roles:['Colour roles','Every part has a colour role from the designer\'s renders: main body, drawer inside, knob & handles, accent, TPU. Map each role to a filament slot; two roles on one slot share plates.',null],
+ roles:['Colour roles','Every part has a colour role from the designer\'s renders: main body, drawer inside, locks & handles, accent, TPU. Map each role to a filament slot; two roles on one slot share plates.',null],
  kindRoles:['Colour per part group','Override the role of a whole part group, e.g. print all facades in the accent colour or all hinges in the main colour.',null],
  estimate:['Estimate','Where the designer\'s sheet has no number: every surface gets the shell thickness, the rest of the volume the infill fraction (fitted to the sheet within ±4 %).',null],
  'drawer-parts':['Drawer parts','All parts of one drawer module, named as in the archive.','drawer-parts.jpg'],
@@ -310,11 +362,11 @@ const FIND={};
 async function findPart(spec,ctx){const names=[].concat(spec.n).map(n=>n.replace(/\{F\}/g,ctx.F).replace(/\{D\}/g,ctx.D).replace(/\{H\}/g,ctx.H).replace(/\{M\}/g,ctx.M));const key=names.join('|')+'|'+(spec.h||'');
  if(!(key in FIND)){const q=names.map(n=>'name='+encodeURIComponent(n)).join('&')+'&hint='+encodeURIComponent((spec.h||'').replace(/\{F\}/g,ctx.F));FIND[key]=(await (await fetch('/api/find?'+q)).json()).file}return FIND[key]}
 const PART=(p,ctx)=>{const box=el('span',{class:'partpic'});if(Array.isArray(p)){box.append(thumb(p[0],'#c9ccd0',64),el('span',{},p[1]));return box}
- findPart(p,ctx).then(f=>{if(f)box.append(thumb(f,'#c9ccd0',64),el('span',{},(p.l||f.split(/[\\/]/).pop().replace(/\.stl$/i,'')).replace(/\{D\}/g,ctx.D)));else box.remove()});return box};
+ findPart(p,ctx).then(f=>{if(f)box.append(thumb(f,'#c9ccd0',64),el('span',{},p.l?p.l.replace(/\{D\}/g,ctx.D):raw(f.split(/[\\/]/).pop().replace(/\.stl$/i,''))));else box.remove()});return box};
 const specs=(x,ctx)=>typeof x==='function'?x(ctx):(x||[]);  // a picture list may depend on the layer's current settings
 const helpContent=(h,ctx)=>[el('b',{},h[0]),el('div',{},h[1]+` (pictures: ${ctx.label}${ctx.l?', '+ctx.H+'U':''})`),
  h[4]?el('table',{class:'opts'},el('tbody',{},...h[4].map(([name,text,parts])=>el('tr',{},el('td',{},el('b',{},name)),el('td',{},el('div',{class:'thumbs'},...specs(parts,ctx).map(p=>PART(p,ctx)))),el('td',{class:'note'},text))))):'',
- h[3]?el('div',{class:'thumbs'},...specs(h[3],ctx).map(p=>PART(p,ctx))):'',...[].concat(h[2]||[]).map(f=>el('img',{src:'/assets/help/'+f+'?v=3'}))];
+ h[3]?el('div',{class:'thumbs'},...specs(h[3],ctx).map(p=>PART(p,ctx))):'',...[].concat(h[2]||[]).map(f=>el('img',{src:'/assets/help/'+f+'?v=3',onerror:e=>e.target.replaceWith(el('p',{class:'note'},'(The picture for this comes from the PDF manual in your archive folder, which was not found there or could not be read.)'))}))];
 function helpCtx(t){const card=t.closest('.layer');const l=card?state.stack.layers[+card.dataset.layer]:null;const base=baseFamily()||'S',D=state.stack.depth;
  // F = family of one bay (boxes, facades); M = the module body: a two-bay layer (S+S, S+M) is ONE L²/XL² body, not two S modules
  if(l){const two=META.layouts[l.layout].length>1;return {l,F:META.layouts[l.layout][0],D,H:l.height,M:two?`${FAM[l.layout]}${D}²`:`${META.layouts[l.layout][0]}${D}`,label:two?`${LAYOUT_LABEL[l.layout]} (${FAM[l.layout]}${D}² body, ${META.layouts[l.layout].join('+')} boxes)`:`${l.layout}${D}`}}
@@ -323,40 +375,58 @@ function helpCtx(t){const card=t.closest('.layer');const l=card?state.stack.laye
 function showHelp(t){if(!t||state.help===false)return;const h=HELP[t.dataset.help];if(!h)return;const ctx=helpCtx(t);
  if(t.closest('#tab-stack')){$('#helpBody').replaceChildren(...helpContent(h,ctx));return}
  pop.replaceChildren(el('button',{class:'small',style:'float:right',onclick:()=>pop.style.display='none'},'✕'),...helpContent(h,ctx));pop.style.display='block';
- const r=t.getBoundingClientRect();pop.style.left=Math.min(window.innerWidth-440,r.left)+'px';pop.style.top=Math.max(8,Math.min(r.bottom+8,window.innerHeight-pop.offsetHeight-8))+'px'}
+ const r=t.getBoundingClientRect();pop.style.left=Math.max(8,Math.min(window.innerWidth-pop.offsetWidth-8,r.left))+'px';pop.style.top=Math.max(8,Math.min(r.bottom+8,window.innerHeight-pop.offsetHeight-8))+'px'}
 document.addEventListener('focusin',e=>showHelp(e.target.closest('[data-help]')));
 document.addEventListener('click',e=>{if(e.target.closest('#pop'))return;const t=e.target.closest('[data-help]');if(t)showHelp(t);else if(!e.target.closest('select,input'))pop.style.display='none'});
 document.addEventListener('click',e=>{const th=e.target.closest('.thumb');if(th){openViewer(th.dataset.file,th.dataset.color,th.dataset.label);return}
  const img=e.target.closest('.helpimgs img, #pop img, #helpBody img');if(img){$('#lightbox').replaceChildren(el('img',{src:img.src,alt:img.alt}));$('#lightbox').style.display='flex'}else if(e.target.closest('#lightbox'))$('#lightbox').style.display='none'});
 /* ---------------------------------------------------------------- interactive 3D viewer (three.js from CDN, loaded on first use) */
 let V=null;
-async function openViewer(file,color,label){const box=$('#viewer');box.style.display='flex';$('#viewerTitle').textContent=label||file;$('#viewerStatus').textContent='loading three.js…';
+async function openViewer(file,color,label){const box=$('#viewer');box.style.display='flex';$('#viewerTitle').textContent=label||file;VaultI18n.setText($('#viewerStatus'),'loading three.js…');
  try{if(!V){const [THREE,{OrbitControls},{STLLoader}]=await Promise.all([import('three'),import('three/addons/controls/OrbitControls.js'),import('three/addons/loaders/STLLoader.js')]);
    const canvas=$('#viewerCanvas'),renderer=new THREE.WebGLRenderer({canvas,antialias:true});const scene=new THREE.Scene();scene.background=new THREE.Color(0x1a1c1e);
    const camera=new THREE.PerspectiveCamera(40,1,1,5000);camera.up.set(0,0,1);  // Z up BEFORE the controls exist: OrbitControls reads `up` once, at construction
    const controls=new OrbitControls(camera,canvas);controls.enableDamping=true;controls.dampingFactor=.12;controls.rotateSpeed=.8;controls.zoomSpeed=1.2;controls.screenSpacePanning=true;controls.maxPolarAngle=Math.PI*0.95;
    scene.add(new THREE.HemisphereLight(0xffffff,0x444444,1.1));const dl=new THREE.DirectionalLight(0xffffff,1.4);dl.position.set(1,2,3);scene.add(dl);const dl2=new THREE.DirectionalLight(0xffffff,.5);dl2.position.set(-2,-1,-1);scene.add(dl2);
    const grid=new THREE.GridHelper(400,40,0x444444,0x2a2d30);grid.rotation.x=Math.PI/2;scene.add(grid);
-   V={THREE,STLLoader,renderer,scene,camera,controls,grid,mesh:null,run:false};
-   const loop=()=>{if(!V.run)return;const w=canvas.clientWidth,h=canvas.clientHeight;if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}controls.update();renderer.render(scene,camera);requestAnimationFrame(loop)};V.loop=loop}
-  V.run=true;V.loop();if(V.mesh){V.scene.remove(V.mesh);V.mesh.geometry.dispose()}
-  $('#viewerStatus').textContent='loading part…';const geo=await new V.STLLoader().loadAsync('/stl/'+encodeURIComponent(file));geo.computeVertexNormals();geo.computeBoundingBox();
+   V={THREE,STLLoader,renderer,scene,camera,controls,grid,mesh:null,run:false,raf:0,dirty:true};
+   /* render on demand: a frame only while something changes (drag, wheel, damping glide, resize, new part); a still view costs nothing */
+   const frame=()=>{V.raf=0;if(!V.run)return;const w=canvas.clientWidth,h=canvas.clientHeight;if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();V.dirty=true}
+    const moving=controls.update();if(moving||V.dirty){renderer.render(scene,camera);V.dirty=false}if(moving)V.kick()};
+   V.kick=()=>{if(V.run&&!V.raf)V.raf=requestAnimationFrame(frame)};V.redraw=()=>{V.dirty=true;V.kick()};
+   controls.addEventListener('change',V.redraw);new ResizeObserver(V.redraw).observe(canvas)}
+  V.run=true;V.redraw();if(V.mesh){V.scene.remove(V.mesh);V.mesh.geometry.dispose();V.mesh.material.dispose()}
+  VaultI18n.setText($('#viewerStatus'),'loading part…');const geo=await new V.STLLoader().loadAsync('/stl/'+encodeURIComponent(file));geo.computeVertexNormals();geo.computeBoundingBox();
   const b=geo.boundingBox,c=b.getCenter(new V.THREE.Vector3()),size=b.getSize(new V.THREE.Vector3());geo.translate(-c.x,-c.y,-b.min.z);
   V.mesh=new V.THREE.Mesh(geo,new V.THREE.MeshStandardMaterial({color:new V.THREE.Color(color||'#c9ccd0'),metalness:.05,roughness:.6}));V.scene.add(V.mesh);
-  const r=Math.max(size.x,size.y,size.z);V.camera.position.set(r*1.2,-r*1.4,r*1.0);V.controls.target.set(0,0,size.z/2);V.controls.update();V.camera.near=r/100;V.camera.far=r*20;V.camera.updateProjectionMatrix();V.grid.scale.setScalar(Math.max(1,r/200));
-  $('#viewerStatus').textContent=`${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} mm · ${(geo.attributes.position.count/3).toLocaleString()} triangles`}
+  const r=Math.max(size.x,size.y,size.z);V.camera.position.set(r*1.2,-r*1.4,r*1.0);V.controls.target.set(0,0,size.z/2);V.controls.update();V.camera.near=r/100;V.camera.far=r*20;V.camera.updateProjectionMatrix();V.grid.scale.setScalar(Math.max(1,r/200));V.redraw();
+  VaultI18n.setText($('#viewerStatus'),`${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} mm · ${(geo.attributes.position.count/3).toLocaleString()} triangles`)}
  catch(e){$('#viewerStatus').replaceChildren(el('span',{class:'bad'},'viewer failed: '+e.message))}}
 const closeViewer=()=>{$('#viewer').style.display='none';if(V)V.run=false};$('#viewerClose').onclick=closeViewer;$('#viewer').addEventListener('click',e=>{if(e.target===$('#viewer'))closeViewer()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#viewer').style.display='none';if(V)V.run=false;$('#lightbox').style.display='none';pop.style.display='none'}});
 
-function defaultState(){return {tab:'stack',stack:{name:'my-vault',depth:5,layers:[],roof:{type:'none',topHandle:true},mods:{backbone:'none',pegboard:'none'}},settings:JSON.parse(JSON.stringify(META.defaults)),overrides:{},tests:{}}}
-function save(){localStorage.setItem('vault-configurator',JSON.stringify(state))}
-function load(){try{const s=JSON.parse(localStorage.getItem('vault-configurator'));if(s&&s.stack&&s.settings){const d=JSON.parse(JSON.stringify(META.defaults));s.settings={...d,...s.settings};
+function defaultState(){return {id:newId(),tab:'stack',stack:{name:'my-vault',depth:5,layers:[],roof:{type:'none',topHandle:true},mods:{backbone:'none',pegboard:'none'}},settings:JSON.parse(JSON.stringify(META.defaults)),overrides:{},tests:{},print:null,have:{}}}
+/* One storage key per stack, so two tabs never write over each other's stack. 'vault-configurator' holds the settings and the stack used last. */
+const PER_STACK=['stack','overrides','print','have'],stackKey=id=>'vault-stack:'+id,newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const perStack=()=>Object.fromEntries(PER_STACK.map(k=>[k,state[k]]));
+function storedStack(id){try{const s=JSON.parse(localStorage.getItem(stackKey(id)));return Array.isArray(s.stack.layers)?s:null}catch{return null}}
+function myStacks(){return Object.keys(localStorage).filter(k=>k.startsWith(stackKey(''))).map(k=>k.slice(stackKey('').length)).map(id=>({id,...(id===state.id?perStack():storedStack(id))})).filter(s=>s.stack).sort((a,b)=>(a.stack.name||'').localeCompare(b.stack.name||''))}
+function save(){try{localStorage.setItem('vault-configurator',JSON.stringify(state));localStorage.setItem(stackKey(state.id),JSON.stringify(perStack()))}
+ catch{$('#stackFileStatus').replaceChildren(el('span',{class:'bad'},'Not saved: the storage of this browser is full. Save stacks as files and delete some here.'))}
+ renderStacks()}
+function renderStacks(){$('#stackPick').replaceChildren(...myStacks().map(({id,stack:s})=>el('option',{value:id,...(id===state.id?{selected:''}:{})},raw(`${s.name||'?'} · ${s.layers.length?FAM[s.layers[0].layout]+s.depth+' · '+VaultI18n.translate(s.layers.length===1?'1 layer':s.layers.length+' layers'):VaultI18n.translate('empty')}`))))}
+function freeName(name,id){const used=new Set(myStacks().filter(s=>s.id!==id).map(s=>s.stack.name));if(!used.has(name))return name;const base=name.replace(/-\d+$/,'');let n=2;while(used.has(base+'-'+n))n++;return base+'-'+n}
+function showStack(){clearTimeout(timer);bom=null;sessionStorage.setItem('vault-stack',state.id);['#aiLog','#plates','#exportStatus'].forEach(q=>$(q).replaceChildren());  /* these lines, and their Undo, belong to the stack before */
+ fillStack();renderLayers();drawSchematic();renderPrint();renderStacks();compute()}
+function openStack(id,s){changed();const copy=JSON.parse(JSON.stringify(s));Object.assign(state,{id,stack:{...defaultState().stack,...copy.stack},overrides:copy.overrides||{},print:copy.print||null,have:copy.have||{}});save();showStack()}
+function load(){const s=loadState(),tab=sessionStorage.getItem('vault-stack');s.id=storedStack(tab)?tab:s.id||newId();return Object.assign(s,storedStack(s.id)||{})}  /* a tab keeps its stack; a new one opens the stack used last */
+function loadState(){try{const s=JSON.parse(localStorage.getItem('vault-configurator'));if(s&&s.stack&&s.settings){const d=JSON.parse(JSON.stringify(META.defaults));s.settings={...d,...s.settings};
  if(!s.settings.filaments||s.settings.filaments.length<5||!('box' in (s.settings.roles||{}))){s.settings.filaments=d.filaments;s.settings.roles=d.roles}
  s.settings.filaments.forEach((f,i)=>{if(/^(Elegoo|PETG accent|TPU tyres)/.test(f.name||''))f.name=d.filaments[i].name});  // drop the old brand-named defaults
+ const [,f1,f2]=s.settings.filaments;if(f1.name==='dark grey'&&f2.name==='black'&&![f1,f2].some(f=>Object.values(f.preset||{}).some(Boolean)))[1,2].forEach(i=>Object.assign(s.settings.filaments[i],d.filaments[i]));  // the old defaults, not changed by the user: the inside is black now
  s.settings.filaments.forEach(f=>{f.preset=f.preset||{};f.material=f.material||'PETG'});
  s.settings.printers=s.settings.printers.map(p=>({...(d.printers.find(x=>x.id===p.id)||{}),...p}));if(!s.settings.spoolman)s.settings.spoolman=d.spoolman;
- s.settings.printers.forEach(p=>{if(p.id==='h2c'&&p.bed[0]===330){p.bed=[325,320];p.z=320;p.maxH=Math.min(p.maxH||320,320)}});  /* an old saved value is the two-nozzle union, not what one nozzle prints */ s.settings.presets=s.settings.presets||{};s.settings.kindRoles=s.settings.kindRoles||{};s.tests=s.tests||{};s.tab=s.tab||'stack';if(!['color','module'].includes(s.settings.groupBy))s.settings.groupBy='color';return s}}catch{}return defaultState()}
+ s.settings.printers.forEach(p=>{if(p.id==='h2c'&&p.bed[0]===330){p.bed=[325,320];p.z=320;p.maxH=Math.min(p.maxH||320,320)}});  /* an old saved value is the two-nozzle union, not what one nozzle prints */ s.settings.presets=s.settings.presets||{};s.settings.kindRoles=s.settings.kindRoles||{};s.tests=s.tests||{};s.have=s.have||{};s.print=s.print||null;s.tab=s.tab||'stack';if(!['color','module'].includes(s.settings.groupBy))s.settings.groupBy='color';return s}}catch{}return defaultState()}
 function baseFamily(){const l=state.stack.layers[0];return l?FAM[l.layout]:null}
 function newLayer(){const base=baseFamily();const layout=base?META.allowed[base][0]:'S';const h=FAM[layout]==='XL'?1:2;return {type:'Drawers',layout,height:h,facades:META.layouts[layout].map(()=>[h]),interior:'none',key:'key',labels:true,rails:false,manualSupports:false,variant:'Flat',baseplate:false,gridW:1,gridD:1,divW:1,divD:2}}
 function fixLayer(l,i){const base=i===0?null:baseFamily();const allowed=base?META.allowed[base]:['S','M','L','XL'];if(!allowed.includes(l.layout))l.layout=allowed[0];if(FAM[l.layout]==='XL')l.height=1;const fams=META.layouts[l.layout];const pats=META.patterns[l.height];l.facades=fams.map((f,c)=>{const cur=l.facades&&l.facades[c];return cur&&pats.some(p=>JSON.stringify(p)===JSON.stringify(cur))?cur:pats[0]})}
@@ -371,7 +441,7 @@ function renderLayers(){const box=$('#layers');box.replaceChildren();if(!state.s
  [...state.stack.layers.keys()].reverse().forEach(i=>{const l=state.stack.layers[i];const base=i===0?null:baseFamily();const allowed=base?META.allowed[base]:['S','M','L','XL'];
   const card=el('div',{class:'layer','data-layer':i});
   const title=el('div',{class:'title'},el('span',{},`Layer ${i+1}${i===0?' · base (bottom)':i===state.stack.layers.length-1?' · top':''} — ${LAYOUT_LABEL[l.layout]} · ${l.height}U · ${l.type}`),
-   el('span',{},el('button',{class:'small',title:'move up',onclick:()=>move(i,1)},'↑'),' ',el('button',{class:'small',title:'move down',onclick:()=>move(i,-1)},'↓'),' ',el('button',{class:'small',onclick:()=>{state.stack.layers.splice(i,1);changed(true)}},'✕')));
+   el('span',{},el('button',{class:'small',title:'move up',onclick:()=>move(i,1)},'↑'),' ',el('button',{class:'small',title:'move down',onclick:()=>move(i,-1)},'↓'),' ',el('button',{class:'small',title:'remove this layer',onclick:()=>{state.stack.layers.splice(i,1);moveOverrides(k=>k===i?null:k>i?k-1:k);changed(true)}},'✕')));
   const sel=(opts,val,fn)=>{const s=el('select',{onchange:e=>{fn(e.target.value);changed(true)}});opts.forEach(([v,t])=>s.append(el('option',{value:v,selected:String(v)===String(val)?'':null},t)));return s};
   const chk=(val,fn)=>el('input',{type:'checkbox',onchange:e=>{fn(e.target.checked);changed(true)},...(val?{checked:''}:{})});
   const num=(val,fn,min=0)=>el('input',{type:'number',value:val,min,onchange:e=>{fn(+e.target.value);changed(true)}});
@@ -394,17 +464,31 @@ function renderLayers(){const box=$('#layers');box.replaceChildren();if(!state.s
    card.append(r2);}
   box.append(card)});
  $('#roofType').disabled=!state.stack.layers.length;}
-function move(i,d){const a=state.stack.layers,j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];changed(true)}
+function move(i,d){const a=state.stack.layers,j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];moveOverrides(k=>k===i?j:k===j?i:k);changed(true)}
+/* per-part choices are stored as "L<layer number> · …|part": they follow their layer when it moves and go when it is deleted */
+function moveOverrides(to){state.overrides=Object.fromEntries(Object.entries(state.overrides).flatMap(([key,v])=>{const m=key.match(/^L(\d+) ·/);if(!m)return [[key,v]];const k=to(m[1]-1);return k===null?[]:[[`L${k+1}`+key.slice(m[1].length+1),v]]}))}
 
 /* ---------------------------------------------------------------- schematic (site render sheets + scaled parts) */
 const CAL={unitHeightMm:47,gapMm:5,pxPerMm:127/47,widths:{S:444,M:683,L:887,XL:1126},horizontal:{S:632,M:512,L:410,XL:291},vertical:{1:{y:925,height:127},2:{y:657,height:256},4:{y:130,height:514}},
  sustainers:{S:{1:{x:523,y:914,width:444,height:165},2:{x:523,y:645,width:444,height:257},4:{x:523,y:119,width:444,height:514}},M:{1:{x:403,y:914,width:684,height:165},2:{x:403,y:645,width:684,height:257},4:{x:403,y:119,width:684,height:514}},L:{1:{x:302,y:913,width:886,height:166},2:{x:302,y:645,width:886,height:256},4:{x:301,y:117,width:888,height:515}},XL:{1:{x:182,y:926,width:1126,height:166}}}};
-const SHEET_H={1:51.5,2:99.5,4:195.5};
+const LAYER_H=l=>l.type==='Sustainers'&&l.height===1?66.1:{1:52.1,2:100.1,4:196.1}[l.height],ROOF_H={none:0,grid:14.7,table:14.8,bowl:21.8,undertable:21.4,heavyweight:88.3};  /* mm a layer or roof adds: the tongue of each part goes into the one above */
 function facadeCrop(type,family,unit){if(type==='Sustainers'){const a=CAL.sustainers[family]&&CAL.sustainers[family][unit];return a?{...a,src:`/assets/sustainer-sheets-${family.toLowerCase()}.png`}:null}
  if(!CAL.vertical[unit]||(family==='XL'&&unit!==1))return null;return {x:CAL.horizontal[family],y:CAL.vertical[unit].y,width:CAL.widths[family],height:CAL.vertical[unit].height,src:`/assets/facade-only-${family.toLowerCase()}${unit}.png`}}
+/* 3D: the parts of the current list (stack3d.js, loaded on first use); the drawing stays for a quick look and for the names */
+let S3=null;
+async function draw3d(){const on=state.view!=='flat',has=state.stack.layers.length&&bom;$('#view3d').setAttribute('aria-pressed',on);$('#viewFlat').setAttribute('aria-pressed',!on);
+ $('#stage3d').hidden=!on||!has;$('#turns').hidden=!on||!has;$('#flatNote').hidden=$('#schematic').hidden=on&&has;const note=$('#note3d');VaultI18n.setText(note,'');if(!on||!has)return;
+ try{S3=S3||await import('/stack3d.js');
+  const plan=await S3.draw($('#stack3d'),state.stack,bom.parts,slotColor,(n,all,bad)=>VaultI18n.setText(note,n<all?`preparing parts ${n}/${all}… (the first time takes some seconds per part)`:bad?`⚠ ${bad} parts could not be loaded`:''));
+  if(plan.simplified.length&&!note.textContent)note.replaceChildren(VaultI18n.text('drawn simply or left out in 3D: '),...plan.simplified.flatMap((t,i)=>[i?', ':'',VaultI18n.text(t)]))}
+ catch(e){note.replaceChildren(el('span',{class:'bad'},'3D is not available here: '+e.message));$('#stage3d').hidden=true;$('#flatNote').hidden=$('#schematic').hidden=false}}
+$('#view3d').onclick=()=>{state.view='3d';save();draw3d()};$('#viewFlat').onclick=()=>{state.view='flat';save();draw3d()};
+document.querySelectorAll('[data-look]').forEach(b=>b.onclick=()=>S3&&S3.look(b.dataset.look));
+$('#shot').onclick=()=>{const a=el('a',{href:$('#stack3d').toDataURL('image/png'),download:(state.stack.name||'vault-stack')+'.png'});a.click()};
+
 function drawSchematic(){const st=state.stack,box=$('#schematic');box.replaceChildren();if(!st.layers.length){box.append(el('p',{class:'note'},'Add a layer to see what you are building.'));return}
  const px=CAL.pxPerMm,fam=FAM[st.layers[0].layout],W=WIDTH[fam],Wpx=W*px,D=156.1+(st.depth-3)*42,gap=CAL.gapMm*px,m=st.mods||{},roof=st.roof||{};
- const roofH={none:0,grid:15,table:12,bowl:22,undertable:12,heavyweight:60}[roof.type]||0,baseH=m.base?52:0,feetH=m.feet?30:0,handleH=m.pullout?220:0,wheelR=m.wheels?80:0;
+ const roofH=ROOF_H[roof.type]||0,baseH=m.base?47.3:0,feetH=m.base&&m.feet?60:0,handleH=m.pullout?220:0,wheelR=m.wheels?80:0;
  const rows=st.layers.map(l=>{const fams=META.layouts[l.layout];const cols=fams.map((f,c)=>(l.type==='Sustainers'?[l.height]:l.facades[c]).map(u=>({unit:u,family:f,crop:facadeCrop(l.type,f,u)})));
   const colW=cols.map(parts=>Math.max(...parts.map(p=>p.crop?p.crop.width:CAL.widths[p.family])));return {layer:l,cols,colW,h:Math.max(...cols.map(parts=>parts.reduce((s,p)=>s+(p.crop?p.crop.height:CAL.vertical[p.unit].height),0)))}});
  const stackPx=rows.reduce((s,r)=>s+r.h,0)+gap*(rows.length-1);
@@ -437,7 +521,7 @@ function drawSchematic(){const st=state.stack,box=$('#schematic');box.replaceChi
   rowY[i]={y,h:r.h};
   const parts=bom?bom.parts.filter(p=>p.group.startsWith(`L${i+1} ·`)):[];
   const short=n=>n.replace(' (Turn On Supports)','').replace(/ Module /,' module ').replace(/ Box /,' box ');
-  const detail=['module','box','facade'].map(k=>parts.filter(p=>p.kind===k).map(p=>`${p.qty}× ${short(p.name)}`).join(', ')).filter(Boolean);
+  const detail=['module','box','facade'].map(k=>parts.filter(p=>p.kind===k).map(p=>`${p.qty}× ${short(p.name)}`).join(', ')).filter(Boolean).map(name=>({name}));  /* part names: never translated */
   if(l.type==='Drawers'&&l.key!=='key')detail.push(l.key==='hidden'?'hidden key (flush, drawn as a disc)':'no lock (drawn as a plain disc)');
   legend.push([y+r.h/2,[`Layer ${i+1} · ${LAYOUT_LABEL[l.layout]} ${st.depth} · ${l.height}U ${l.type.toLowerCase()}`,...detail]]);
   g.append(svg('line',{x1:Wpx+4,y1:y+r.h/2,x2:LX-10,y2:y+r.h/2,stroke:'#55595d','stroke-dasharray':'6 6'}));
@@ -466,8 +550,8 @@ function drawSchematic(){const st=state.stack,box=$('#schematic');box.replaceChi
   backMods.forEach((t,i)=>b.append(svg('text',{x:0,y:floorY+bottom-70-(backMods.length-1-i)*lh,class:'svgtxt'},'• '+t)));}
  // legend layout: sort by y, push blocks apart so nothing overlaps
  legend.sort((a,b)=>a[0]-b[0]);let last=-1e9;
- legend.forEach(([cy,lines])=>{const h=lines.length*lh;let y0=cy-h/2+lh*0.75;if(y0<last+lh*1.1)y0=last+lh*1.1;lines.forEach((t,k)=>T(LX,y0+k*lh,t.length>52?t.slice(0,50)+'…':t));last=y0+(lines.length-1)*lh});
- const totalH=rows.reduce((s,r)=>s+SHEET_H[r.layer.height],0)+CAL.gapMm*(rows.length-1)+(roofH?roofH+CAL.gapMm:0)+baseH+feetH;
+ legend.forEach(([cy,lines])=>{const h=lines.length*lh;let y0=cy-h/2+lh*0.75;if(y0<last+lh*1.1)y0=last+lh*1.1;lines.forEach((t,k)=>T(LX,y0+k*lh,t.name?VaultI18n.clipped(t.name,true):VaultI18n.clipped(t)));last=y0+(lines.length-1)*lh});
+ const totalH=rows.reduce((s,r)=>s+LAYER_H(r.layer),0)+roofH+baseH+feetH;
  T(0,stackPx+bottom-24,`${W.toFixed(1)} × ${D.toFixed(1)} × ${totalH.toFixed(1)} mm (W × D × H, without wheels and handle) · depth ${st.depth} × 42 mm grid`);
  box.append(root)}
 
@@ -476,8 +560,8 @@ const ROLES=()=>META.roles;
 const sl=p=>PRESETS&&PRESETS[p.slicer];
 function presetsFor(p,kind='presets'){const s=sl(p);if(!s)return [];return (s[kind]||[]).filter(r=>(!p.profile||r.printers.some(x=>x.toLowerCase().includes(p.profile.toLowerCase())))&&(!p.nozzle||r.nozzle===p.nozzle||r.nozzle===''))}
 function presetSelect(rows,value,fn,allowInherit,inheritLabel='(inherit)'){const s=el('select',{onchange:e=>{fn(e.target.value);changed()}});if(allowInherit)s.append(el('option',{value:''},inheritLabel));if(!rows.length)s.append(el('option',{value:''},'(no presets found)'));
- const grp=(label,list)=>{if(!list.length)return;const og=el('optgroup',{label});list.forEach(r=>og.append(el('option',{value:r.name,...(r.name===value?{selected:''}:{})},r.name+(r.nkeys&&!r.material?` · ${r.nkeys} keys`:'')+(r.material?` · ${r.material}`:''))));s.append(og)};
- grp('your presets',rows.filter(r=>r.user));grp('system presets',rows.filter(r=>!r.user));if(value&&!rows.some(r=>r.name===value))s.append(el('option',{value,selected:''},value+' (not found)'));return s}
+ const grp=(label,list)=>{if(!list.length)return;const og=el('optgroup',{label});list.forEach(r=>og.append(el('option',{value:r.name,...(r.name===value?{selected:''}:{})},raw(r.name),r.nkeys&&!r.material?` · ${r.nkeys} keys`:'',r.material?raw(` · ${r.material}`):'')));s.append(og)};
+ grp('your presets',rows.filter(r=>r.user));grp('system presets',rows.filter(r=>!r.user));if(value&&!rows.some(r=>r.name===value))s.append(el('option',{value,selected:''},raw(value),' (not found)'));return s}
 function renderSetup(){const s=state.settings;const tb=$('#printers tbody');tb.replaceChildren();
  s.printers.forEach(p=>{const tr=el('tr');const f=(k,type='number')=>el('input',{type,value:p[k],onchange:e=>{p[k]=type==='number'?+e.target.value:e.target.value;changed()}});
   const noTall=(p.maxH||p.z)<p.z;
@@ -487,7 +571,7 @@ function renderSetup(){const s=state.settings;const tb=$('#printers tbody');tb.r
    el('td',{},noTall?f('maxH'):el('span',{class:'note'},`${p.z} (all)`)),
    el('td',{},el('button',{class:'small',title:'remove this printer',onclick:()=>{s.printers.splice(s.printers.indexOf(p),1);if(s.mode===p.id)s.mode='both';renderSetup();changed()}},'×')));tb.append(tr)});
  const add=$('#addPrinter'),groups={};add.replaceChildren(el('option',{value:''},'choose a printer…'));
- META.printerCatalog.forEach((c,i)=>{const v=c.name.match(/^(Bambu Lab|\S+)/)[0];(groups[v]=groups[v]||el('optgroup',{label:v})).append(el('option',{value:i},c.name))});
+ META.printerCatalog.forEach((c,i)=>{const v=c.name.match(/^(Bambu Lab|\S+)/)[0];(groups[v]=groups[v]||Object.assign(el('optgroup'),{label:v})).append(el('option',{value:i},raw(c.name)))});
  add.append(...Object.values(groups),el('option',{value:'custom'},'Custom printer (type its bed size in the new row)'));
  add.onchange=e=>{if(!e.target.value)return;const c=e.target.value==='custom'?{name:'My printer',profile:'',bed:[220,220],z:250,slicer:'orca'}:META.printerCatalog[+e.target.value];
   const base=c.name.toLowerCase().replace(/[^a-z0-9]+/g,'-');let id=base,n=2;while(s.printers.some(p=>p.id===id))id=`${base}-${n++}`;
@@ -502,9 +586,9 @@ function renderSlicers(){const s=state.settings;const st=$('#slicers tbody');st.
   const slSel=el('select',{onchange:e=>{p.slicer=e.target.value;changed();renderSetup()}});Object.entries(PRESETS||{}).forEach(([k,v])=>slSel.append(el('option',{value:k,...(p.slicer===k?{selected:''}:{})},v.label+(v.installed?'':' (not installed)'))));
   const nozzles=[...new Set((sl(p)?sl(p).presets:[]).filter(r=>r.printers.some(x=>x.toLowerCase().includes((p.profile||'').toLowerCase()))).map(r=>r.nozzle).filter(Boolean))].sort();
   const nz=el('select',{onchange:e=>{p.nozzle=e.target.value;p.machine='';changed();renderSetup()}});(nozzles.length?nozzles:[p.nozzle]).forEach(n=>nz.append(el('option',{value:n,...(p.nozzle===n?{selected:''}:{})},n+' mm')));
-  st.append(el('tr',{},el('td',{},p.name),el('td',{},slSel),el('td',{},el('input',{type:'text',value:p.profile||'',style:'width:130px',onchange:e=>{p.profile=e.target.value;changed();renderSetup()}})),el('td',{},nz),
+  st.append(el('tr',{},el('td',{},raw(p.name)),el('td',{},slSel),el('td',{},el('input',{type:'text',value:p.profile||'',style:'width:130px',onchange:e=>{p.profile=e.target.value;changed();renderSetup()}})),el('td',{},nz),
    el('td',{},presetSelect(machines,p.machine,v=>{p.machine=v},false)),el('td',{},presetSelect(rows,p.preset,v=>{p.preset=v},false))))})}
-const thumb=(file,color,size=44)=>{if(!file)return '';const u='/thumb/'+encodeURIComponent(file),label=file.split(/[\\/]/).pop().replace(/\.stl$/i,'').replace(/┬▓/g,'²');return el('span',{class:'thumb','data-file':file,'data-color':color,'data-label':label,title:'click to open in 3D',style:`width:${size}px;height:${size}px;background:${color};-webkit-mask-image:url("${u}");mask-image:url("${u}")`},el('img',{src:u,loading:'lazy'}))};
+const thumb=(file,color,size=44)=>{if(!file)return '';const u='/thumb/'+encodeURIComponent(file),label=file.split(/[\\/]/).pop().replace(/\.stl$/i,'').replace(/┬▓/g,'²');return el('span',{class:'thumb','data-file':file,'data-color':color,'data-label':label,title:'click to open in 3D',style:`width:${size}px;height:${size}px`},el('i',{style:`background:${color};-webkit-mask-image:url("${u}");mask-image:url("${u}")`},el('img',{src:u,loading:'lazy'})))};
 const slotColor=role=>{const s=state.settings;return s.filaments[s.roles[role]??0].color};
 const examples=(parts,color,n=5)=>{const seen=new Set();const out=el('span',{class:'thumbs'});parts.forEach(p=>{if(p.file&&!seen.has(p.file)&&seen.size<n){seen.add(p.file);out.append(thumb(p.file,color))}});return out};
 function renderFilaments(){const s=state.settings,ps=s.printers.filter(p=>p.enabled);
@@ -512,10 +596,10 @@ function renderFilaments(){const s=state.settings,ps=s.printers.filter(p=>p.enab
  const usedRoles=bom&&bom.parts.length?new Set(bom.parts.map(p=>p.role)):new Set(ROLES());
  const mats=[...new Set([...(META.materials||[]),...SPOOLS.map(x=>x.material).filter(Boolean),...s.filaments.map(f=>f.material).filter(Boolean)])];
  s.filaments.forEach((f,i)=>{const roles=ROLES().filter(r=>(s.roles[r]??0)===i&&usedRoles.has(r));if(!roles.length)return;
-  const mat=el('select',{onchange:e=>{f.material=e.target.value;changed();renderFilaments()}});mats.forEach(m=>mat.append(el('option',{value:m,...(f.material===m?{selected:''}:{})},m)));
+  const mat=el('select',{onchange:e=>{f.material=e.target.value;changed();renderFilaments()}});mats.forEach(m=>mat.append(el('option',{value:m,...(f.material===m?{selected:''}:{})},raw(m))));
   ft.append(el('tr',{},el('td',{},String(i+1)),el('td',{},el('input',{type:'color',value:f.color,onchange:e=>{f.color=e.target.value;changed();renderColours()}})),el('td',{},mat),
    el('td',{},el('input',{type:'text',value:f.name,placeholder:'e.g. Elegoo rapid PETG',style:'width:95%',onchange:e=>{f.name=e.target.value;changed();renderColours()}})),
-   el('td',{class:'note'},roles.map(r=>META.roleLabels[r].split(' (')[0]).join(', '))))});
+   el('td',{class:'note'},...roles.flatMap((r,i)=>[i?', ':'',META.roleLabels[r].split(' (')[0]]))))});
  const sp=$('#spools tbody');sp.replaceChildren();
  // Spoolman: first the filament (brand · material), then one of the colours you own of it; identical spools are folded together
  const types={};SPOOLS.forEach(x=>{const t=`${x.vendor} · ${x.material}`.trim();const c=(types[t]=types[t]||{});const k=x.name+'|'+x.color;(c[k]=c[k]||{...x,n:0,g:0}).n++;c[k].g+=x.remaining_g||0});
@@ -524,33 +608,33 @@ function renderFilaments(){const s=state.settings,ps=s.printers.filter(p=>p.enab
   const colour=el('div',{class:'swatches'});  // real colour chips, not names: a <select> cannot show colour
   const fillColours=t=>{colour.replaceChildren();const list=Object.values(types[t]||{});if(!list.length){colour.append(el('span',{class:'note'},t?'':'pick a filament first'));return}
    list.sort((a,b)=>a.name.localeCompare(b.name)).forEach(x=>colour.append(el('button',{class:'chipbtn'+(f.spool===x.id?' on':''),style:`background:${x.color}`,title:`${x.name} ${x.color} · ${x.n} spool${x.n>1?'s':''}, ${x.g} g left`,
-    onclick:()=>{f.name=`${x.vendor} ${x.name}`.trim();f.color=x.color;f.material=x.material;f.spool=x.id;changed();renderSetup()}})))};
+    onclick:()=>{f.name=`${x.vendor} ${x.name}`.trim();f.vendor=x.vendor;f.color=x.color;f.material=x.material;f.spool=x.id;changed();renderSetup()}})))};
   const type=el('select',{onchange:e=>{f.spoolType=e.target.value;save();fillColours(f.spoolType)}});type.append(el('option',{value:''},'(filament: brand · material)'));Object.keys(types).sort().forEach(t=>type.append(el('option',{value:t,...(curType===t?{selected:''}:{})},`${t} · ${Object.keys(types[t]).length} colours`)));
   fillColours(curType);sp.append(el('tr',{},el('td',{},el('span',{class:'swatch',style:`background:${f.color}`}),`slot ${i+1}`),el('td',{},type),el('td',{},colour)))});
  else sp.append(el('tr',{},el('td',{class:'note'},'Enter the server URL and press Load spools; each slot can then take a spool\'s name, colour and material.')));
- const fp=$('#filPresets');fp.querySelector('thead tr').replaceChildren(el('th',{},'#'),el('th',{},'Filament'),...ps.map(p=>el('th',{},p.name)));const fb=fp.querySelector('tbody');fb.replaceChildren();
- s.filaments.forEach((f,i)=>{const tr=el('tr',{},el('td',{},String(i+1)),el('td',{},f.name));ps.forEach(p=>{const rows=presetsFor(p,'filaments');const base=(f.material||'').toLowerCase().split(/[-_+ ]/)[0];  /* PETG-HF lists the PETG presets */
+ const fp=$('#filPresets');fp.querySelector('thead tr').replaceChildren(el('th',{},'#'),el('th',{},'Filament'),...ps.map(p=>el('th',{},raw(p.name))));const fb=fp.querySelector('tbody');fb.replaceChildren();
+ s.filaments.forEach((f,i)=>{const tr=el('tr',{},el('td',{},String(i+1)),el('td',{},raw(f.name)));ps.forEach(p=>{const rows=presetsFor(p,'filaments');const base=(f.material||'').toLowerCase().split(/[-_+ ]/)[0];  /* PETG-HF lists every preset naming PETG: a wider choice than the auto pick (presets.default_filament), which keeps to the material and its base */
    const mat=rows.filter(r=>(r.material||'').toLowerCase().includes(base)||r.name.toLowerCase().includes(base));const auto=bom&&bom.filamentPresets&&(bom.filamentPresets[p.id]||[])[i];
    tr.append(el('td',{},presetSelect(mat.length?mat:rows,f.preset[p.id]||'',v=>{f.preset[p.id]=v},true,auto?`(auto: ${auto})`:'(auto: by material)')))});fb.append(tr)})}
 function renderColours(){const s=state.settings,parts=bom?bom.parts:[];
- const rt=$('#roles tbody');rt.replaceChildren();ROLES().forEach(r=>{if(parts.length&&!parts.some(p=>p.role===r))return;const sel=el('select',{onchange:e=>{s.roles[r]=+e.target.value;changed();renderFilaments();renderColours()}});s.filaments.forEach((f,i)=>sel.append(el('option',{value:i,...(s.roles[r]===i?{selected:''}:{})},`${i+1} · ${f.name}`)));
+ const rt=$('#roles tbody');rt.replaceChildren();ROLES().forEach(r=>{if(parts.length&&!parts.some(p=>p.role===r))return;const sel=el('select',{onchange:e=>{s.roles[r]=+e.target.value;changed();renderFilaments();renderColours()}});s.filaments.forEach((f,i)=>sel.append(el('option',{value:i,...(s.roles[r]===i?{selected:''}:{})},raw(`${i+1} · ${f.name}`))));
   rt.append(el('tr',{},el('td',{},META.roleLabels[r]),el('td',{},el('span',{class:'swatch',style:`background:${slotColor(r)}`}),sel),el('td',{},parts.length?examples(parts.filter(p=>p.role===r),slotColor(r)):el('span',{class:'note'},'build a stack first'))))});
  const kt=$('#kindRoles tbody');kt.replaceChildren();META.kinds.forEach(k=>{const kp=parts.filter(p=>p.kind===k);if(parts.length&&!kp.length)return;
   const sel=el('select',{onchange:e=>{if(e.target.value)s.kindRoles[k]=e.target.value;else delete s.kindRoles[k];changed();renderColours()}});sel.append(el('option',{value:''},'keep (as tagged by the designer)'));ROLES().forEach(r=>sel.append(el('option',{value:r,...(s.kindRoles[k]===r?{selected:''}:{})},`${META.roleLabels[r].split(' (')[0]} → ${s.filaments[s.roles[r]??0].name}`)));
   const role=s.kindRoles[k]||(kp[0]&&kp[0].role)||'main';kt.append(el('tr',{},el('td',{},k,el('div',{class:'note'},`${[...new Set(kp.map(p=>p.name))].length} parts · now ${s.filaments[s.roles[role]??0].name}`)),el('td',{},examples(kp,slotColor(role),4)),el('td',{},el('span',{class:'swatch',style:`background:${slotColor(role)}`}),sel)))})}
 
-function renderPresetTable(){const s=state.settings,tb=$('#presetTable tbody');tb.replaceChildren();const ps=s.printers.filter(p=>p.enabled);$('#presetTable thead tr').replaceChildren(el('th',{},'Test'),el('th',{},'Group / part'),...ps.map(p=>el('th',{},p.name)));
+function renderPresetTable(){const s=state.settings,tb=$('#presetTable tbody');tb.replaceChildren();const ps=s.printers.filter(p=>p.enabled);$('#presetTable thead tr').replaceChildren(el('th',{},'Test'),el('th',{},'Group / part'),...ps.map(p=>el('th',{},raw(p.name))));
  if(!bom){tb.append(el('tr',{},el('td',{colspan:2+ps.length,class:'note'},'Build a stack first.')));return}
  const kinds={};bom.parts.forEach(p=>{(kinds[p.kind]=kinds[p.kind]||[]).push(p.name)});
  const pre=pid=>(s.presets[pid]=s.presets[pid]||{byKind:{},byPart:{}});
  Object.entries(kinds).forEach(([kind,names])=>{const tr=el('tr',{},el('td',{},el('input',{type:'checkbox',...(state.tests[kind]?{checked:''}:{}),onchange:e=>{state.tests[kind]=e.target.checked;save()}})),el('td',{},el('b',{},kind),el('span',{class:'note'},` · ${[...new Set(names)].length} parts`)));
   ps.forEach(p=>tr.append(el('td',{},presetSelect(presetsFor(p),pre(p.id).byKind[kind]||'',v=>{pre(p.id).byKind[kind]=v},true,'(printer default)'))));
   tb.append(tr);
-  [...new Set(names)].forEach(n=>{const r=el('tr',{class:'sub'},el('td'),el('td',{},n));ps.forEach(p=>r.append(el('td',{},presetSelect(presetsFor(p),pre(p.id).byPart[n]||'',v=>{if(v)pre(p.id).byPart[n]=v;else delete pre(p.id).byPart[n]},true,'(group)'))));tb.append(r)})})}
+  [...new Set(names)].forEach(n=>{const r=el('tr',{class:'sub'},el('td'),el('td',{},raw(n)));ps.forEach(p=>r.append(el('td',{},presetSelect(presetsFor(p),pre(p.id).byPart[n]||'',v=>{if(v)pre(p.id).byPart[n]=v;else delete pre(p.id).byPart[n]},true,'(group)'))));tb.append(r)})})}
 
-function collectStack(){const st=state.stack;st.name=$('#name').value;st.depth=+$('#depth').value;st.roof={type:$('#roofType').value,topHandle:$('#topHandle').checked};
+function collectStack(){const st=state.stack;st.name=$('#name').value;st.depth=+$('#depth').value;st.roof={type:$('#roofType').value,topHandle:{'':false,std:true}[$('#topHandle').value]??'tall'};
  document.querySelectorAll('[data-mod]').forEach(i=>{st.mods[i.dataset.mod]=i.type==='checkbox'?i.checked:i.value});}
-function fillStack(){const st=state.stack;$('#name').value=st.name||'';$('#depth').value=st.depth;$('#roofType').value=st.roof.type||'none';$('#topHandle').checked=st.roof.topHandle!==false;
+function fillStack(){const st=state.stack;$('#name').value=st.name||'';$('#depth').value=st.depth;$('#roofType').value=st.roof.type||'none';$('#topHandle').value=st.roof.topHandle==='tall'?'tall':st.roof.topHandle===false?'':'std';
  document.querySelectorAll('[data-mod]').forEach(i=>{if(i.type==='checkbox')i.checked=!!st.mods[i.dataset.mod];else i.value=st.mods[i.dataset.mod]||'none'});}
 function changed(rerenderLayers){collectStack();Object.assign(state.settings,{mode:$('#mode').value,groupBy:$('#groupBy').value,spacing:+$('#spacing').value,edge:+$('#edge').value,wallMm:+$('#wallMm').value,infill:+$('#infill').value,secondsPerGram:+$('#secondsPerGram').value,spoolman:$('#spoolman').value.trim(),estimateFromPreset:$('#estimateFromPreset').checked});
  $('#estimateManual').style.display=state.settings.estimateFromPreset?'none':'';
@@ -558,16 +642,17 @@ function changed(rerenderLayers){collectStack();Object.assign(state.settings,{mo
 
 async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(j.error)throw new Error(j.error);return j}
 const fmtH=sec=>{const m=Math.round(sec/60);return `${Math.floor(m/60)}h ${String(m%60).padStart(2,'0')}m`};
-async function compute(){if(!state.stack.layers.length){bom=null;renderBom();renderPresetTable();return}
- $('#status').textContent='Computing parts and geometry… (first run reads the STL files; later runs are instant)';
- try{bom=await api('/api/bom',{stack:state.stack,settings:state.settings,overrides:state.overrides});$('#status').textContent='';}catch(e){$('#status').replaceChildren(el('span',{class:'bad'},e.message));return}
- renderBom();renderPresetTable();renderFilaments();renderColours();drawSchematic()}
+let asked=0;
+async function compute(){const mine=++asked;if(!state.stack.layers.length){bom=null;renderBom();renderPresetTable();draw3d();return}
+ VaultI18n.setText($('#status'),'Computing parts and geometry… (first run reads the STL files; later runs are instant)');
+ try{const r=await api('/api/bom',{stack:state.stack,settings:state.settings,overrides:state.overrides});if(mine!==asked)return;bom=r;VaultI18n.setText($('#status'),'');}catch(e){if(mine===asked)$('#status').replaceChildren(el('span',{class:'bad'},e.message));return}
+ renderBom();renderPresetTable();renderFilaments();renderColours();drawSchematic();draw3d();renderPrint()}
 
 function renderBom(){const cards=$('#cards'),pt=$('#parts tbody'),ht=$('#hardware tbody');cards.replaceChildren();pt.replaceChildren();ht.replaceChildren();$('#warnings').replaceChildren();$('#warnings2').replaceChildren();if(!bom)return;
  const s=state.settings;let pieces=0,grams=0,sec=0;const perFil={};const files=new Set();
  bom.parts.forEach(p=>{const q=+p.qty;pieces+=q;grams+=(p.grams||0)*q;sec+=(p.seconds||0)*q;if(p.file)files.add(p.file);const k=s.roles[p.role]??0;perFil[k]=(perFil[k]||0)+(p.grams||0)*q});
  cards.append(el('div',{class:'card'},el('b',{},String(pieces)),el('span',{},`printed pieces · ${files.size} files`)),el('div',{class:'card'},el('b',{},`≈${Math.round(grams)} g`),el('span',{},'filament, all parts')),el('div',{class:'card'},el('b',{},'≈'+fmtH(sec)),el('span',{},'print time (sheet + estimate)')),
-  ...Object.entries(perFil).map(([k,g])=>el('div',{class:'card'},el('b',{style:`color:${s.filaments[k].color}`},`≈${Math.round(g)} g`),el('span',{},s.filaments[k].name))));
+  ...Object.entries(perFil).map(([k,g])=>el('div',{class:'card'},el('b',{},`≈${Math.round(g)} g`),el('span',{},el('span',{class:'swatch',style:`background:${s.filaments[k].color}`}),raw(s.filaments[k].name)))));
  bom.warnings.forEach(x=>{$('#warnings').append(el('div',{class:'warn'},'⚠ '+x));$('#warnings2').append(el('div',{class:'warn'},'⚠ '+x))});
  const roleSel=(value,fn,blank)=>{const r=el('select',{onchange:e=>{fn(e.target.value);changed()}});r.append(el('option',{value:''},blank));ROLES().forEach(x=>r.append(el('option',{value:x,...(value===x?{selected:''}:{})},`${s.filaments[s.roles[x]??0].name} (${x})`)));return r};
  const setRole=(parts,v)=>parts.forEach(p=>{const k=p.group+'|'+p.name;if(v)state.overrides[k]={...(state.overrides[k]||{}),role:v};else if(state.overrides[k]){delete state.overrides[k].role}});
@@ -577,51 +662,111 @@ function renderBom(){const cards=$('#cards'),pt=$('#parts tbody'),ht=$('#hardwar
  const rows=state.merge?Object.values(bom.parts.reduce((m,p)=>{const r=m[p.name]||(m[p.name]={...p,qty:0,parts:[],groups:[]});r.qty+=+p.qty;r.parts.push(p);r.groups.push(p.group);return m},{})):bom.parts.map(p=>({...p,parts:[p],groups:[p.group]}));
  let g='';rows.forEach(p=>{if(!state.merge&&p.group!==g){g=p.group;const gp=bom.parts.filter(x=>x.group===g);pt.append(el('tr',{},el('td',{class:'group',colspan:4},g),el('td',{colspan:5},roleSel(uniform(gp),v=>setRole(gp,v),'(as tagged / mixed) — set whole module'))))}
   const role=roleSel(uniform(p.parts),v=>setRole(p.parts,v),'(as tagged)');const col=s.filaments[s.roles[p.role]??0].color;
-  const fits=p.fits?Object.entries(p.fits).map(([id,ok])=>el('span',{class:'chip '+(ok?'ok':'bad')},(s.printers.find(x=>x.id===id)||{name:id}).name.replace(/^(Bambu Lab|\S+) /,'')+(ok?' ✓':' ✗'))):[el('span',{class:'bad'},'file missing')];
+  const fits=p.fits?Object.entries(p.fits).map(([id,ok])=>el('span',{class:'chip '+(ok?'ok':'bad')},raw((s.printers.find(x=>x.id===id)||{name:id}).name.replace(/^(Bambu Lab|\S+) /,'')+(ok?' ✓':' ✗')))):[el('span',{class:'bad'},'file missing')];
   const where=state.merge?el('div',{class:'note'},'in: '+p.groups.map(x=>x.split(' · ')[0]).join(', ')):'';
-  pt.append(el('tr',{},el('td',{},thumb(p.file,col)),el('td',{},p.name,p.note?el('div',{class:'note'},p.note):'',where),el('td',{class:'note'},p.kind),el('td',{class:'num'},String(p.qty)),el('td',{},el('span',{class:'swatch',style:`background:${col}`}),role),el('td',{class:'num'},p.grams!=null?Math.round(p.grams)+(p.site_grams!=null?'':'*'):'?'),el('td',{class:'num'},p.seconds!=null?fmtH(p.seconds):'?'),el('td',{},p.size?p.size.map(v=>Math.round(v)).join('×'):'?'),el('td',{},...fits)))});
- bom.hardware.forEach(h=>ht.append(el('tr',{},el('td',{},h.item),el('td',{class:'num'},String(h.qty)),el('td',{class:'note'},h.notes))));
+  pt.append(el('tr',{},el('td',{},thumb(p.file,col)),el('td',{},raw(p.name),p.note?el('div',{class:'note'},p.note):'',where),el('td',{class:'note'},p.kind),el('td',{class:'num'},String(p.qty)),el('td',{},el('span',{class:'swatch',style:`background:${col}`}),role),el('td',{class:'num'},p.grams!=null?Math.round(p.grams)+(p.site_grams!=null?'':'*'):'?'),el('td',{class:'num'},p.seconds!=null?fmtH(p.seconds):'?'),el('td',{},p.size?p.size.map(v=>Math.round(v)).join('×'):'?'),el('td',{},...fits)))});
+ bom.hardware.forEach(h=>ht.append(el('tr',{class:state.have[h.item]?'have':''},el('td',{},el('input',{type:'checkbox','aria-label':VaultI18n.translate('Have it'),...(state.have[h.item]?{checked:''}:{}),onchange:e=>{state.have[h.item]=e.target.checked;save();renderBom()}})),el('td',{},h.item),el('td',{class:'num'},String(h.qty)),el('td',{class:'note'},...h.notes.split(', ').flatMap((note,i)=>[i?', ':'',note])),
+  el('td',{},el('a',{href:buyLink(h.item),target:'_blank',rel:'noopener noreferrer'+(STORES[state.store]?.tag?' sponsored':'')},'search')))));
+ VaultI18n.setText($('#haveHardware'),bom.hardware.length?`${bom.hardware.filter(h=>state.have[h.item]).length} of ${bom.hardware.length} items are at home`:'');$('#affiliateNote').hidden=!STORES[state.store]?.tag;
  if(bom.parts.length)pt.append(el('tr',{},el('td',{class:'note',colspan:9},`* estimated from the mesh (shell ${bom.estimate.wallMm} mm + infill ${Math.round(bom.estimate.infill*100)} %${bom.estimate.preset?', from the process preset "'+bom.estimate.preset+'"':''}); other weights/times come from the designer's component sheet (H2S, basic settings).`)));
- $('#estimateInfo').textContent=bom.estimate.preset?`${bom.estimate.printer}: ${bom.estimate.walls} walls × ${bom.estimate.lineWidth} mm = ${bom.estimate.wallMm} mm shell, ${Math.round(bom.estimate.infill*100)} % infill (${bom.estimate.preset})`:'no process preset found for the biggest printer; manual values used';}
+ VaultI18n.setText($('#estimateInfo'),bom.estimate.preset?`${bom.estimate.printer}: ${bom.estimate.walls} walls × ${bom.estimate.lineWidth} mm = ${bom.estimate.wallMm} mm shell, ${Math.round(bom.estimate.infill*100)} % infill (${bom.estimate.preset})`:'no process preset found for the biggest printer; manual values used');}
+
+/* ---------------------------------------------------------------- where to buy the hardware */
+/* tag: the store's affiliate tag of this tool's maker; while it is empty the links are plain searches and the affiliate note stays hidden */
+const amazon=(host,tag='')=>({name:host[0].toUpperCase()+host.slice(1),tag,url:q=>`https://www.${host}/s?k=${encodeURIComponent(q)}${tag?'&tag='+tag:''}`});
+const STORES={'amazon.com':amazon('amazon.com'),'amazon.de':amazon('amazon.de'),'amazon.es':amazon('amazon.es'),'amazon.fr':amazon('amazon.fr'),'amazon.it':amazon('amazon.it'),'amazon.co.uk':amazon('amazon.co.uk'),'amazon.ca':amazon('amazon.ca'),
+ aliexpress:{name:'AliExpress',url:q=>'https://www.aliexpress.com/w/wholesale-'+encodeURIComponent(q.replace(/ /g,'-'))+'.html'},ebay:{name:'eBay',url:q=>'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(q)}};
+/* the parts list names the size; a shop search also needs the head: the round bolts of the manual are button head */
+const buyTerm=item=>item.startsWith('M4 x 60-100')?'M4 button head screw 60 70 80 90 100 mm':item.startsWith('M16 rod')?'16 mm steel rod':item.startsWith('SCSAW')?'16 mm shaft collar':item.startsWith('Caster')?'swivel caster M8 threaded stem':item.startsWith('M6x8x8')?'M6x8x8 heat set insert'
+ :item.replace(/\(.*\)/,'').replace(/ x (\d+) mm (countersunk |hex )?bolt/,(_,l,head)=>`x${l} ${head||'button head '}screw`).trim();
+const buyLink=item=>(STORES[state.store]||STORES['amazon.com']).url(buyTerm(item));
+for(const [k,v] of Object.entries(STORES))$('#store').append(el('option',{value:k},raw(v.name)));
+$('#store').onchange=e=>{state.store=e.target.value;save();renderBom()};
+
+/* ---------------------------------------------------------------- print checklist: the plates of the last export */
+function printedPieces(){const n={...((state.print||{}).printed||{})};((state.print||{}).plates||[]).forEach(p=>{if(p.done)p.items.forEach(i=>{const k=i.file+'|'+p.slot;n[k]=(n[k]||0)+1})});return n}  /* as printed_pieces in plates.py */
+const total=o=>Object.values(o).reduce((a,b)=>a+b,0);
+const printBody=()=>({print:state.print,onlyLeft:$('#onlyLeft').checked&&total(printedPieces())>0});
+function plateDrawing(p,names,color){const [W,D]=p.bed;const root=svg('svg',{viewBox:`0 0 ${W} ${D}`,role:'img','aria-hidden':'true'});
+ root.append(svg('rect',{x:1,y:1,width:W-2,height:D-2,rx:4,fill:'none',stroke:'#6a6e72','stroke-width':1.5}));
+ p.items.forEach(i=>{const a=i.rot*Math.PI/180,cx=i.x+i.w/2*Math.cos(a)-i.d/2*Math.sin(a),cy=D-(i.y+i.w/2*Math.sin(a)+i.d/2*Math.cos(a)),n=Math.max(9,Math.min(26,Math.min(i.w,i.d)*.6));
+  root.append(svg('rect',{x:-i.w/2,y:-i.d/2,width:i.w,height:i.d,rx:2,transform:`translate(${cx},${cy}) rotate(${-i.rot})`,fill:color,'fill-opacity':.55,stroke:'#e8e6e1','stroke-width':1}),
+   svg('text',{x:cx,y:cy+n*.36,'text-anchor':'middle','font-size':n,'font-weight':700,fill:'#fff',stroke:'#000','stroke-width':n*.16,'paint-order':'stroke'},raw(String(names.indexOf(i.part)+1))))});return root}
+function renderPrint(){const box=$('#printPlates'),cards=$('#printCards'),note=$('#printNote'),pr=state.print||{plates:[],printed:{}},pls=pr.plates,s=state.settings,have=printedPieces();box.replaceChildren();cards.replaceChildren();note.replaceChildren();
+ $('#leftBox').hidden=!total(have);VaultI18n.setText($('#leftText'),`leave out the ${total(have)} pieces that are printed already (untick to export everything; the checklist then starts again)`);
+ $('#printTools').hidden=!pls.length;const done=pls.filter(p=>p.done),left=pls.filter(p=>!p.done),sum=(l,f)=>l.reduce((a,p)=>a+f(p),0);$('#printBar').style.width=pls.length?`${done.length/pls.length*100}%`:'0%';
+ if(!pls.length){note.append(el('p',{class:'note'},'Export the stack in tab 3 first. Then every plate is listed here, and you tick the ones that are printed.'));return}
+ const card=(b,t)=>cards.append(el('div',{class:'card'},el('b',{},raw(b)),el('span',{},t)));
+ card(`${done.length} / ${pls.length}`,'plates printed');card(`${sum(done,p=>p.items.length)} / ${sum(pls,p=>p.items.length)}`,'pieces printed');card('≈'+fmtH(sum(left,p=>p.seconds)),'print time left');card(`≈${Math.round(sum(left,p=>p.grams))} g`,'filament left');
+ if(total(pr.printed||{}))note.append(el('div',{class:'note'},`${total(pr.printed)} pieces were printed from an earlier export.`));
+ if(bom){const on={...(pr.printed||{})},need={};pls.forEach(p=>p.items.forEach(i=>{const k=i.file+'|'+p.slot;on[k]=(on[k]||0)+1}));
+  bom.parts.forEach(p=>{if(p.file&&p.kind!=='manual supports'&&Object.values(p.fits||{}).some(Boolean)){const k=p.file+'|'+(s.roles[p.role]??0);need[k]=(need[k]||0)+ +p.qty}});
+  const miss=Object.entries(need).reduce((a,[k,n])=>a+Math.max(0,n-(on[k]||0)),0);if(miss)note.append(el('div',{class:'warn'},`⚠ The stack changed after this export: ${miss} pieces are on no plate. Export again in tab 3; what is printed is left out.`))}
+ const show=$('#printShow').value;
+ pls.forEach(p=>{if(show&&(show==='done')!==!!p.done)return;const names=[...new Set(p.items.map(i=>i.part))],f=s.filaments[p.slot]||{name:'?',color:'#888'};
+  box.append(el('article',{class:'pcard'+(p.done?' done':'')},
+   el('div',{class:'head'},el('b',{},`Plate ${p.number}`),el('label',{},el('input',{type:'checkbox',...(p.done?{checked:''}:{}),onchange:e=>{p.done=e.target.checked;save();renderPrint()}}),p.done?'✓ printed':'to print')),
+   el('div',{class:'note file'},raw(`${p.file} · ${p.printer}`)),
+   el('div',{class:'note'},el('span',{class:'swatch',style:`background:${f.color}`}),raw(f.name),raw(` · ≈${fmtH(p.seconds)} · ≈${Math.round(p.grams)} g`)),
+   plateDrawing(p,names,f.color),
+   el('div',{class:'thumbs'},...names.map(n=>thumb(p.items.find(i=>i.part===n).file,f.color,40))),
+   el('ol',{},...names.map(n=>el('li',{},raw(`${p.items.filter(i=>i.part===n).length}× ${n}`))))))})}
+$('#printShow').onchange=renderPrint;
+$('#printReset').onclick=()=>{if(!confirm(VaultI18n.translate('Untick every plate and forget what is printed?')))return;state.print.printed={};state.print.plates.forEach(p=>p.done=false);save();renderPrint()};
 
 function renderPlan(plan,files){const box=$('#plates');box.replaceChildren();const s=state.settings;const name=id=>(s.printers.find(p=>p.id===id)||{name:id}).name;
- if(files)files.forEach(f=>box.append(el('div',{class:f.warning?'warn':'ok'},`✓ ${f.file.split(/[\\/]/).pop()} — ${f.plates} plates, ${f.items} parts${f.outside&&!f.outside.length?', every piece checked on its plate':''}${f.overrides?`, ${f.overrides} objects with preset overrides`:''}; filaments: ${(f.filaments||[]).join(' · ')||'slicer defaults'}${f.warning?' · ⚠ '+f.warning:''} (${f.seconds}s) `,META.local?el('button',{class:'small',onclick:()=>api('/api/open',{path:f.file.replace(/[\\/][^\\/]*$/,'')})},'open folder'):'')));
+ if(files)files.forEach(f=>box.append(el('div',{class:f.warning?'warn':'ok'},`✓ ${f.file.split(/[\\/]/).pop()} — ${f.plates} plates, ${f.items} parts${f.outside&&!f.outside.length?', every piece checked on its plate':''}${f.overrides?`, ${f.overrides} objects with preset overrides`:''}; filaments: ${(f.filaments||[]).join(' · ')||'slicer defaults'}${f.warning?' · ⚠ '+f.warning:''} (${f.seconds}s) `,META.canOpenFolder?el('button',{class:'small',onclick:()=>api('/api/open',{path:f.file.replace(/[\\/][^\\/]*$/,'')})},'open folder'):'')));
  const per={};plan.plates.forEach(p=>{per[p.printer]=per[p.printer]||{n:0,sec:0};per[p.printer].n++;per[p.printer].sec+=p.seconds});
  box.append(el('div',{class:'row'},...Object.entries(per).map(([id,v])=>el('span',{class:'chip'},`${name(id)}: ${v.n} plates · ≈${fmtH(v.sec)}`))));
  if(plan.pieces!=null){const left=(plan.unplaceable||[]).reduce((a,u)=>a+(u.qty||1),0);box.append(el('div',{class:left?'warn':'ok'},`${plan.placed} of ${plan.pieces} printed pieces are on plates${left?`; ${left} NOT exported (listed below)`:' — nothing left out'}${plan.pieces-plan.placed-left?` · ⚠ ${plan.pieces-plan.placed-left} pieces unaccounted for, report this`:''}`))}
  (plan.unplaceable||[]).forEach(u=>box.append(el('div',{class:'bad'},`✗ ${u.qty||1}× ${u.name} (${u.size.map(v=>Math.round(v)).join('×')} mm)${u.group?' · '+u.group:''}: not exported, ${u.reason||'fits no enabled printer (see the Stack tab warning for the reason)'}`)));
- let n=0;plan.plates.forEach(p=>{n++;const counts={};p.items.forEach(i=>counts[i.part]=(counts[i.part]||0)+1);
-  box.append(el('div',{class:'plate'},el('div',{},el('b',{},`${name(p.printer)} · plate ${n}`),' · ',...p.slots.map(k=>el('span',{class:'chip',style:`border-color:${s.filaments[k].color}`},el('span',{class:'swatch',style:`background:${s.filaments[k].color}`}),s.filaments[k].name)),` ≈${Math.round(p.grams)} g · ≈${fmtH(p.seconds)} · max height ${Math.round(p.height)} mm`,p.fill!=null?` · bed ${Math.round(p.fill*100)}% used`:'',p.diagonal?el('span',{class:'warn'},' · placed diagonally'):''),
-   el('div',{class:'note'},Object.entries(counts).map(([k,n])=>`${n}× ${k}`).join(' · '))))});}
+ const parts={};plan.plates.forEach(p=>parts[p.printer]=Math.max(parts[p.printer]||1,p.part));
+ plan.plates.forEach(p=>{const counts={};p.items.forEach(i=>counts[i.part]=(counts[i.part]||0)+1);
+  box.append(el('div',{class:'plate'},el('div',{},el('b',{},`${name(p.printer)}${parts[p.printer]>1?` · file ${p.part}`:''} · plate ${p.number}`),' · ',...p.slots.map(k=>el('span',{class:'chip',style:`border-color:${s.filaments[k].color}`},el('span',{class:'swatch',style:`background:${s.filaments[k].color}`}),raw(s.filaments[k].name))),` ≈${Math.round(p.grams)} g · ≈${fmtH(p.seconds)} · max height ${Math.round(p.height)} mm`,p.fill!=null?` · bed ${Math.round(p.fill*100)}% used`:'',p.diagonal?el('span',{class:'warn'},' · placed diagonally'):''),
+   el('div',{class:'note'},raw(Object.entries(counts).map(([k,n])=>`${n}× ${k}`).join(' · ')))))});}
 
-async function runExport(path,extra,statusEl,btn){statusEl.textContent='Starting…';btn.disabled=true;const bar=$('#progressBar');bar.style.display='block';bar.firstElementChild.style.width='0%';
+function showExport(r,statusEl,here=true){if(here)renderPlan(r.plan,r.files);const a=el('a',{href:'/api/download',download:r.zip},'download '+r.zip);
+ statusEl.replaceChildren(VaultI18n.text(`done in ${r.seconds}s · `),...(META.canOpenFolder?[VaultI18n.text(`files in output/${r.folder.split(/[\\/]/).pop()} · `)]:[]),a);return a}  /* no local paths on screen */
+async function runExport(path,extra,statusEl,btn){VaultI18n.setText(statusEl,'Starting…');btn.disabled=true;const bar=$('#progressBar');bar.style.display='block';bar.firstElementChild.style.width='0%';const id=state.id;
  try{await api(path,{stack:state.stack,settings:state.settings,overrides:state.overrides,...extra});
-  while(true){await new Promise(r=>setTimeout(r,800));const st=await (await fetch('/api/export_status')).json();bar.firstElementChild.style.width=st.percent+'%';statusEl.textContent=`${st.percent}% · ${st.msg}`;
-   if(st.error)throw new Error(st.error);if(!st.running&&st.result){renderPlan(st.result.plan,st.result.files);
-    if(META.local)statusEl.textContent=`done in ${st.result.seconds}s · files in output/${st.result.folder.split(/[\\/]/).pop()}`;  /* no local paths on screen */
-    else{const a=el('a',{href:'/api/download',download:st.result.zip},'download '+st.result.zip);statusEl.replaceChildren(`done in ${st.result.seconds}s · `,a);a.click()}  /* on a server the files are only useful downloaded */
+  while(true){await new Promise(r=>setTimeout(r,800));const st=await (await fetch('/api/export_status')).json();bar.firstElementChild.style.width=st.percent+'%';VaultI18n.setText(statusEl,`${st.percent}% · ${st.msg}`);
+   if(st.error)throw new Error(st.error);if(!st.running&&st.result){const a=showExport(st.result,statusEl,id===state.id),s=storedStack(id);if(st.result.print&&id===state.id){state.print=st.result.print;save();renderPrint()}else if(st.result.print&&s)localStorage.setItem(stackKey(id),JSON.stringify({...s,print:st.result.print}));
+    if(!META.canOpenFolder)a.click();  /* on a server the files are only useful downloaded */
     break}}}
  catch(e){statusEl.replaceChildren(el('span',{class:'bad'},e.message))}finally{btn.disabled=false;setTimeout(()=>bar.style.display='none',1500)}}
-$('#planBtn').onclick=async()=>{$('#exportStatus').textContent='Planning…';try{const r=await api('/api/plan',{stack:state.stack,settings:state.settings,overrides:state.overrides});renderPlan(r.plan);$('#exportStatus').textContent=''}catch(e){$('#exportStatus').replaceChildren(el('span',{class:'bad'},e.message))}};
-$('#exportBtn').onclick=()=>runExport('/api/export',{},$('#exportStatus'),$('#exportBtn'));
-$('#testBtn').onclick=()=>{const kinds=Object.entries(state.tests).filter(([k,v])=>v).map(([k])=>k);if(!kinds.length){$('#testStatus').textContent='Tick at least one group.';return}runExport('/api/export_test',{kinds},$('#testStatus'),$('#testBtn'))};
+$('#planBtn').onclick=async()=>{const id=state.id;VaultI18n.setText($('#exportStatus'),'Planning…');try{const r=await api('/api/plan',{stack:state.stack,settings:state.settings,overrides:state.overrides,...printBody()});if(id!==state.id)return;renderPlan(r.plan);VaultI18n.setText($('#exportStatus'),'')}catch(e){$('#exportStatus').replaceChildren(el('span',{class:'bad'},e.message))}};
+$('#exportBtn').onclick=()=>runExport('/api/export',printBody(),$('#exportStatus'),$('#exportBtn'));
+$('#testBtn').onclick=()=>{const kinds=Object.entries(state.tests).filter(([k,v])=>v).map(([k])=>k);if(!kinds.length){VaultI18n.setText($('#testStatus'),'Tick at least one group.');return}runExport('/api/export_test',{kinds},$('#testStatus'),$('#testBtn'))};
 $('#rescan').onclick=async()=>{PRESETS=await (await fetch('/api/presets')).json();renderSetup();presetStatus()};
-$('#spoolmanBtn').onclick=async()=>{changed();$('#spoolmanStatus').textContent='loading…';try{const j=await (await fetch('/api/spoolman?url='+encodeURIComponent(state.settings.spoolman))).json();if(j.error)throw new Error(j.error);SPOOLS=j.spools;$('#spoolmanStatus').textContent=`${SPOOLS.length} spools`;renderSetup()}catch(e){$('#spoolmanStatus').replaceChildren(el('span',{class:'bad'},e.message))}};
+$('#spoolmanBtn').onclick=async()=>{changed();VaultI18n.setText($('#spoolmanStatus'),'loading…');try{const j=await (await fetch('/api/spoolman?url='+encodeURIComponent(state.settings.spoolman))).json();if(j.error)throw new Error(j.error);SPOOLS=j.spools;VaultI18n.setText($('#spoolmanStatus'),`${SPOOLS.length} spools`);renderSetup()}catch(e){$('#spoolmanStatus').replaceChildren(el('span',{class:'bad'},e.message))}};
 $('#addLayer').onclick=()=>{state.stack.layers.push(newLayer());changed(true)};
-$('#clear').onclick=()=>{state.stack.layers=[];state.overrides={};state.stack.roof={type:'none',topHandle:true};state.stack.mods={backbone:'none',pegboard:'none'};fillStack();changed(true)};
+$('#clear').onclick=()=>{if(Object.keys(printedPieces()).length&&!confirm(VaultI18n.translate('This also clears the checklist of printed plates. Start over?')))return;state.stack.layers=[];state.overrides={};state.print=null;state.have={};renderPrint();state.stack.roof={type:'none',topHandle:true};state.stack.mods={backbone:'none',pegboard:'none'};fillStack();changed(true)};
 const importLayers=layers=>{state.stack.layers=layers.map(l=>({...newLayer(),type:l.type,layout:l.layout,height:+l.height,facades:l.facades}));state.overrides={};changed(true)};
-$('#importBtn').onclick=()=>{try{importLayers(JSON.parse($('#importBox').value).layers)}catch(e){alert('Could not parse: '+e.message)}};
-$('#importPdf').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#importStatus').textContent='reading…';try{const r=await fetch('/api/import_pdf',{method:'POST',headers:{'Content-Type':'application/pdf'},body:await f.arrayBuffer()});const j=await r.json();if(j.error)throw new Error(j.error);importLayers(j.layers);$('#importStatus').replaceChildren(el('span',{class:'ok'},`${j.layers.length} layers imported. `),...(j.warnings||[]).map(w=>el('div',{class:'warn'},'⚠ '+w)))}catch(err){$('#importStatus').replaceChildren(el('span',{class:'bad'},err.message))}e.target.value=''};
-$('#saveStack').onclick=()=>{changed();const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify({stack:state.stack,overrides:state.overrides},null,1)],{type:'application/json'})),download:(state.stack.name||'vault-stack')+'.json'});a.click();URL.revokeObjectURL(a.href)};
+$('#importBtn').onclick=()=>{try{importLayers(JSON.parse($('#importBox').value).layers)}catch(e){alert(VaultI18n.translate('Could not parse: '+e.message))}};
+$('#importPdf').onchange=async e=>{const f=e.target.files[0];if(!f)return;VaultI18n.setText($('#importStatus'),'reading…');try{const r=await fetch('/api/import_pdf',{method:'POST',headers:{'Content-Type':'application/pdf'},body:await f.arrayBuffer()});const j=await r.json();if(j.error)throw new Error(j.error);importLayers(j.layers);$('#importStatus').replaceChildren(el('span',{class:'ok'},`${j.layers.length} layers imported. `),...(j.warnings||[]).map(w=>el('div',{class:'warn'},'⚠ '+w)))}catch(err){$('#importStatus').replaceChildren(el('span',{class:'bad'},err.message))}e.target.value=''};
+$('#stackPick').onchange=e=>{const id=e.target.value,s=storedStack(id);if(s)openStack(id,s);else renderStacks()};
+$('#stackNew').onclick=()=>{openStack(newId(),{stack:{name:freeName('my-vault'),depth:state.stack.depth}});showTab('stack')};
+$('#stackCopy').onclick=()=>{changed();openStack(newId(),{stack:{...state.stack,name:freeName(state.stack.name||'my-vault')},overrides:state.overrides})};  /* nothing of the copy is printed yet */
+$('#stackDelete').onclick=()=>{if(!confirm(VaultI18n.translate('Delete this stack and its checklist of printed plates?')+'\n'+state.stack.name))return;
+ const id=state.id,next=myStacks().find(s=>s.id!==id)||{id:newId(),stack:{}};openStack(next.id,next);localStorage.removeItem(stackKey(id));renderStacks()};
+/* another tab changed something: the same stack stays the same in both, and so do the settings */
+window.addEventListener('storage',e=>{if(!state||!e.key)return;
+ if(e.key===stackKey(state.id)&&e.newValue&&storedStack(state.id)){Object.assign(state,storedStack(state.id));showStack()}else if(e.key.startsWith(stackKey('')))renderStacks();
+ else if(e.key==='vault-configurator'&&e.newValue){const o=JSON.parse(e.newValue);if(JSON.stringify(o.settings)!==JSON.stringify(state.settings)){state.settings=o.settings;renderSetup();compute()}}});
+$('#saveStack').onclick=()=>{changed();const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(perStack(),null,1)],{type:'application/json'})),download:(state.stack.name||'vault-stack')+'.json'});a.click();URL.revokeObjectURL(a.href)};
 $('#loadStack').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!j.stack||!Array.isArray(j.stack.layers))throw new Error('not a stack file (no "stack" with "layers")');
-  state.stack={...defaultState().stack,...j.stack};state.overrides=j.overrides||{};fillStack();changed(true);$('#stackFileStatus').replaceChildren(el('span',{class:'ok'},`loaded "${state.stack.name}" (${state.stack.layers.length} layers)`))}
+  const id=state.stack.layers.length?newId():state.id;  /* a stack of its own; an empty one is filled */
+  openStack(id,{...j,stack:{...j.stack,name:freeName(j.stack.name||'my-vault',id)}});$('#stackFileStatus').replaceChildren(el('span',{class:'ok'},`loaded "${state.stack.name}" (${state.stack.layers.length} layers)`))}
  catch(err){$('#stackFileStatus').replaceChildren(el('span',{class:'bad'},err.message))}e.target.value=''};
-function presetStatus(){Object.entries(PRESETS).forEach(([k,v])=>{const c=$('#up-'+k);if(c)c.textContent=!v.installed?'none yet':v.uploaded?`uploaded · ${v.machines.length} printers, ${v.presets.length} process, ${v.filaments.length} filament presets`:'read from the slicer installed on the server'})}
-$('#presetDir').onchange=async e=>{const st=$('#presetUploadStatus');const fs=[...e.target.files].filter(f=>/(^|\/)(BambuStudio|AnycubicSlicerNext|OrcaSlicer)\/((system|user)\/.+\.json|\2\.conf)$/.test(f.webkitRelativePath));e.target.value='';
- if(!fs.length){st.replaceChildren(el('span',{class:'bad'},'no presets in that folder: pick the BambuStudio, AnycubicSlicerNext or OrcaSlicer folder itself (see the table)'));return}
- try{st.textContent=`reading ${fs.length} files…`;const files={};
-  for(const f of fs){const t=await f.text();files[f.webkitRelativePath]=f.name.endsWith('.conf')?JSON.stringify({preset_folder:(t.match(/"preset_folder"\s*:\s*"([\w-]+)"/)||[])[1]||''}):t}  /* the .conf also holds recent files and printers: send only which account's presets are in use */
-  st.textContent=`sending ${fs.length} files…`;
+/* the upload panel: for a server with no slicer of its own; rows, path filter and .conf reduction all come from presets.py */
+function presetStatus(){const rows=Object.values(PRESETS);$('#presetUpload').style.display=rows.some(v=>v.native)?'none':'';
+ $('#uploadRows').replaceChildren(...rows.map(v=>el('tr',{},el('td',{},raw(v.label)),...[`%APPDATA%\\${v.folder}`,`~/Library/Application Support/${v.folder}`,`~/.config/${v.folder}`].map(p=>el('td',{},el('code',{},raw(p)))),
+  el('td',{class:'note'},!v.installed?'none yet':v.native?'read from the slicer installed on the server':`uploaded · ${v.machines.length} printers, ${v.presets.length} process, ${v.filaments.length} filament presets`))))}
+$('#presetDir').onchange=async e=>{const st=$('#presetUploadStatus');const path=new RegExp(META.uploadPath);const fs=[...e.target.files].filter(f=>path.test(f.webkitRelativePath));e.target.value='';
+ if(!fs.length){st.replaceChildren(el('span',{class:'bad'},`no presets in that folder: pick the ${Object.values(PRESETS).map(v=>v.folder).join(', ')} folder itself (see the table)`));return}
+ try{VaultI18n.setText(st,`reading ${fs.length} files…`);const files={};
+  for(const f of fs){const t=await f.text();files[f.webkitRelativePath]=f.name.endsWith('.conf')?JSON.stringify({preset_folder:(t.match(new RegExp(META.presetFolder))||[])[1]||''}):t}  /* the .conf also holds recent files and printers: send only which account's presets are in use */
+  VaultI18n.setText(st,`sending ${fs.length} files…`);
   const r=await api('/api/presets_upload',{files});PRESETS=await (await fetch('/api/presets')).json();renderSetup();presetStatus();st.replaceChildren(el('span',{class:'ok'},Object.entries(r.saved).map(([k,v])=>`${PRESETS[k].label}: ${v}`).join(' · ')))}
  catch(err){st.replaceChildren(el('span',{class:'bad'},err.message))}};
 $('#helpOn').onchange=e=>{state.help=e.target.checked;save()};
@@ -629,15 +774,44 @@ $('#helpOn').onchange=e=>{state.help=e.target.checked;save()};
 $('#mergeParts').onchange=e=>{state.merge=e.target.checked;save();renderBom()};
 document.querySelectorAll('[data-mod]').forEach(i=>i.addEventListener('change',()=>changed()));
 
+/* ---------------------------------------------------------------- assistant: this page and an MCP client change the same stack (assistant.py) */
+const AI=JSON.parse(localStorage.getItem('vault-assistant')||'{}');  // token, rev: the server's version this page has, sent: hash of the state the server has
+const aiKeep=()=>localStorage.setItem('vault-assistant',JSON.stringify(AI));
+const TAB=newId(),aiMine=()=>{const k=JSON.parse(localStorage.getItem('vault-assistant')||'{}');return k.token===AI.token&&k.tab===TAB};
+function aiClaim(){if(aiMine())return;for(const k in AI)delete AI[k];Object.assign(AI,JSON.parse(localStorage.getItem('vault-assistant')||'{}'));if(AI.token){AI.tab=TAB;aiKeep()}aiPanel()}  /* the tab used last has the assistant */
+const aiState=()=>JSON.stringify({id:state.id,stack:state.stack,settings:state.settings,overrides:state.overrides,print:state.print});
+const hash=t=>{let x=0;for(let i=0;i<t.length;i++)x=(x*31+t.charCodeAt(i))|0;return x};
+let aiBusy=false,aiTime=0;
+async function aiSync(){if(!AI.token||!state||aiBusy||(document.hidden&&Date.now()-aiTime<10000))return;if(!aiMine()){VaultI18n.setText($('#aiStatus'),'the assistant works in another tab; click here to bring it to this stack');return}aiBusy=true;aiTime=Date.now();
+ try{const now=aiState(),mine=hash(now)!==AI.sent;const r=await api('/api/assistant',{token:AI.token,rev:AI.rev||0,...(mine?{state:JSON.parse(now)}:{})});
+  if(!AI.token||!aiMine())return;if(r.unknown){AI.sent=null;return}  /* the server lost it: send the state again */
+  if(r.state){if(aiState()!==now)return;  /* changed here in the meantime: the next round sends that */
+   aiApply(r)}
+  AI.sent=r.state?hash(aiState()):mine?hash(now):AI.sent;AI.rev=r.rev;aiKeep();VaultI18n.setText($('#aiStatus'),r.used?'✓ connected: the assistant has read this stack':'ready: waiting for the assistant')}
+ catch(e){$('#aiStatus').replaceChildren(el('span',{class:'bad'},'✗ no connection to the server: '+e.message))}finally{aiBusy=false}}
+function aiApply(r){const before=aiState(),printed=JSON.stringify(state.print);Object.assign(state,{stack:r.state.stack,overrides:r.state.overrides||{},print:r.state.print||null});
+ fillStack();renderLayers();drawSchematic();save();clearTimeout(timer);compute();renderPrint();
+ if(JSON.stringify(state.print)!==printed)fetch('/api/export_status').then(x=>x.json()).then(st=>{if(st.result&&st.result.print)showExport(st.result,$('#exportStatus'))}).catch(()=>{});
+ const line=el('div',{class:'aimsg'},el('span',{},el('b',{},'Assistant: '),raw(r.why.join(' · ')||'…')),el('button',{class:'small',onclick:()=>{const b=JSON.parse(before);Object.assign(state,{stack:b.stack,overrides:b.overrides,print:b.print});fillStack();changed(true);renderPrint();while(line.previousSibling)line.previousSibling.remove();line.remove()}},'Undo'),el('button',{class:'small',title:'hide this line',onclick:()=>line.remove()},'✕'));
+ $('#aiLog').prepend(line);while($('#aiLog').children.length>5)$('#aiLog').lastChild.remove()}
+function aiPanel(){const on=!!AI.token;$('#aiConnect').hidden=on;$('#aiStop').hidden=$('#aiHow').hidden=!on;VaultI18n.setText($('#aiStatus'),'');VaultI18n.setText($('#aiOpen'),on?'Assistant ✓':'Assistant');if(!on)return;
+ const url=location.origin+'/mcp',header='Authorization: Bearer '+AI.token;$('#aiCommand').textContent=`claude mcp add --transport http vault ${url} --header "${header}"`;$('#aiOther').textContent=url+'\n'+header}
+$('#aiOpen').onclick=()=>{const p=$('#ai');p.hidden=!p.hidden;$('#aiOpen').setAttribute('aria-expanded',String(!p.hidden))};
+$('#aiConnect').onclick=()=>{AI.tab=TAB;AI.token=[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,'0')).join('');AI.rev=0;AI.sent=null;aiKeep();aiPanel();aiSync()};
+$('#aiStop').onclick=()=>{api('/api/assistant',{token:AI.token,disconnect:true}).catch(()=>{});for(const k in AI)delete AI[k];aiKeep();aiPanel()};
+$('#aiCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#aiCommand').textContent)}catch{getSelection().selectAllChildren($('#aiCommand'));document.execCommand('copy')}  /* no clipboard API on a plain-http server address */
+ VaultI18n.setText($('#aiCopy'),'✓ copied');setTimeout(()=>VaultI18n.setText($('#aiCopy'),'Copy'),2000)};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){aiClaim();aiTime=0;aiSync()}});window.addEventListener('focus',()=>{if(state){aiClaim();aiSync()}});setInterval(aiSync,1500);
+
 (async()=>{META=await (await fetch('/api/meta')).json();PRESETS=await (await fetch('/api/presets')).json();state=load();
  for(const d of [3,4,5,6,7])$('#depth').append(el('option',{value:d},`${d} · ${(156.1+(d-3)*42).toFixed(1)} mm`));
- $('#meta').textContent=`${META.files} STL files indexed`;
+ VaultI18n.setText($('#meta'),`${META.files} STL files indexed`);
  if(!META.files)document.body.prepend(el('div',{style:'background:#b3261e;color:#fff;padding:10px 16px;font-weight:600'},'No VAULT archive found: no STL files are indexed. Close the window, delete archive-path.txt and start again to choose the folder holding "01. DRAWERS" (Docker: mount it at /archive).'));
- $('#helpOn').checked=state.help!==false;if(state.settings.spoolman)$('#spoolmanBox').open=true;
- if(!META.local){$('#presetUpload').style.display='';presetStatus()}
- fillStack();renderSetup();renderLayers();drawSchematic();showTab(state.tab);compute();
- if(state.settings.spoolman){try{const j=await (await fetch('/api/spoolman?url='+encodeURIComponent(state.settings.spoolman))).json();if(j.spools){SPOOLS=j.spools;$('#spoolmanStatus').textContent=`${SPOOLS.length} spools`;renderSetup()}}catch{}}
- setInterval(async()=>{const p=await (await fetch('/api/progress')).json();$('#meta').textContent=`${META.files} STL files indexed · ${p.total&&p.done<p.total?`preparing parts ${p.done}/${p.total}`:'all parts ready'}`},3000);  /* no local paths on screen: they end up in screenshots */
+ $('#helpOn').checked=state.help!==false;if(state.settings.spoolman)$('#spoolmanBox').open=true;aiClaim();save();sessionStorage.setItem('vault-stack',state.id);
+ presetStatus();
+ fillStack();renderSetup();renderLayers();drawSchematic();showTab(state.tab);$('#store').value=STORES[state.store]?state.store:'amazon.com';state.store=$('#store').value;renderPrint();aiPanel();compute();
+ if(state.settings.spoolman){try{const j=await (await fetch('/api/spoolman?url='+encodeURIComponent(state.settings.spoolman))).json();if(j.spools){SPOOLS=j.spools;VaultI18n.setText($('#spoolmanStatus'),`${SPOOLS.length} spools`);renderSetup()}}catch{}}
+ const poll=setInterval(async()=>{if(document.hidden)return;const p=await (await fetch('/api/progress')).json();if(p.finished)clearInterval(poll);VaultI18n.setText($('#meta'),`${META.files} STL files indexed · ${p.total&&p.done<p.total?`preparing parts ${p.done}/${p.total}`:'all parts ready'}`)},3000);  /* no local paths on screen: they end up in screenshots */
 })();
 </script>
 </body>

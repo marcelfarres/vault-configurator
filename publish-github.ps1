@@ -12,7 +12,7 @@ if (-not (Test-Path (Join-Path $Public ".git"))) {
     if ($LASTEXITCODE -ne 0) { throw "clone failed" }
 }
 # robocopy mirrors the tree; excluded: generated pictures, caches, outputs, scratch, the unfinished static experiment
-robocopy $PSScriptRoot $Public /MIR /XD assets cache output __pycache__ static .git /XF gen_static_data.py archive-path.txt /NFL /NDL /NJH /NJS | Out-Null
+robocopy $PSScriptRoot $Public /MIR /XD assets cache output __pycache__ static .git .impeccable /XF gen_static_data.py archive-path.txt /NFL /NDL /NJH /NJS | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 Push-Location $Public
 git add -A

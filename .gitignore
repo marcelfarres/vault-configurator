@@ -7,3 +7,6 @@ output/
 slicers/
 __pycache__/
 *.pyc
+
+# graphify: this folder is mirrored to the public repo; the graph stays in the private repo's root graphify-out/
+/graphify-out

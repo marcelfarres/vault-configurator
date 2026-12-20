@@ -1,4 +1,5 @@
 """Printer assignment, plate packing and 3MF export of a BOM."""
+import json
 import math
 import os
 import re
@@ -39,8 +40,8 @@ PRINTER_CATALOG.sort(key=lambda p: p["name"])
 MATERIALS = ["PLA", "PETG", "PETG-CF", "PETG-GF", "ASA", "ABS", "TPU"]
 DEFAULT_FILAMENTS = [  # one slot per colour role; `preset` = slicer filament preset per printer id
     {"name": "light grey", "color": "#9da3a8", "material": "PETG", "preset": {}},
-    {"name": "dark grey", "color": "#4a4d50", "material": "PETG", "preset": {}},
     {"name": "black", "color": "#222426", "material": "PETG", "preset": {}},
+    {"name": "dark grey", "color": "#4a4d50", "material": "PETG", "preset": {}},
     {"name": "orange", "color": "#ff7a1a", "material": "PETG", "preset": {}},
     {"name": "black (soft)", "color": "#1a1a1a", "material": "TPU", "preset": {}},
 ]
@@ -260,6 +261,123 @@ def diagonal_rows(group_items, bed, gap, edge):
     return rows
 
 
+MAX_PLATES = 36  # Bambu Studio and OrcaSlicer refuse a project with more plates
+# per-object settings for parts the manual prints with supports ("Parts where Supports are Necessary")
+REACH_FILE, REACH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "support_reach.json"), {}
+SUPPORTS = {True: {"enable_support": "1"},
+            "module": {"enable_support": "1", "support_type": "tree(auto)", "support_on_build_plate_only": "1", "support_critical_regions_only": "1"}}
+SUPPORTS["sustainer"] = SUPPORTS["module"]
+
+
+def support_blocker(supports, size):
+    """The manual supports only the tabs 13 mm above the foot of a module: every drawer module has them, no sustainer body
+    does. What a sustainer body has is divider slots, 1.4 mm ledges that the slicer would hold up with trees as high as
+    the part: no supports there. The 5 mm strip with the rear connectors stays free, the slicer supports those on XL.
+    -> box (x0, y0, x1, y1), or None. A body lies with its opening at y = 0 or, turned, at the far x."""
+    if supports != "sustainer":
+        return None
+    w, d, _ = size
+    turned = not any(abs(w - width) < 1.5 for width in (164.8, 254, 329.6, 418.8))
+    return (5.2, 0, w, d) if turned else (0, 0, w, d - 5.2)
+
+
+def reach_key(file):
+    return os.path.splitext(re.split(r"[\\/]", file)[-1])[0]
+
+
+def support_reach(it):
+    """mm the supports stand out of the part's box: left, right, front, back (measured: scripts/measure_supports.py)."""
+    if not it.get("supports"):
+        return [0, 0, 0, 0]
+    if not REACH and os.path.exists(REACH_FILE):
+        with open(REACH_FILE, encoding="utf-8") as f:
+            REACH.update(json.load(f))
+    key = reach_key(it["file"])
+    if key not in REACH:  # measured in other depths: the most of those, per side
+        def any_depth(k):
+            return re.sub(r"^(S|M|L|XL)\d", r"\1", k)
+        same = [v for k, v in REACH.items() if any_depth(k) == any_depth(key)]
+        REACH[key] = [max(side) for side in zip(*same)] if same else [10, 10, 10, 10]  # never measured: more than most parts need
+    return REACH[key]
+
+
+def with_support_room(it, printer, edge):
+    """The slicer does not trim supports around a neighbour, so a part takes its support room along as one block.
+    No bed room for that: the part gets a plate of its own."""
+    l, r, f, b = support_reach(it)
+    it["diag"] = it["angles"][printer["id"]]
+    if l + r + f + b:
+        w, d = it["w"] + l + r, it["d"] + f + b
+        a = fits([w, d, it["h"]], printer, edge)
+        if a is None:
+            it["alone"] = True
+        else:
+            it = {**it, "w": w, "d": d, "diag": a, "subs": [({**it}, l, f, it["w"], it["d"], 0)]}
+    it["diag"] = None if it["diag"] in (0.0, 90.0) else it["diag"]
+    return it
+
+
+def count(things):
+    out = {}
+    for t in things:
+        out[t] = out.get(t, 0) + 1
+    return out
+
+
+def printed_pieces(sheet):
+    """Pieces that are printed, by 'file|filament slot': a module of one layer is as good as the same module of another."""
+    out = dict((sheet or {}).get("printed") or {})
+    for pl in (sheet or {}).get("plates") or []:
+        if pl.get("done"):
+            for k, n in count(f"{it['file']}|{pl['slot']}" for it in pl["items"]).items():
+                out[k] = out.get(k, 0) + n
+    return out
+
+
+def what_is_left(parts, sheet, s):
+    """The BOM lines without the pieces that are printed already."""
+    have, out = printed_pieces(sheet), []
+    for line in parts:
+        k = f"{line.get('file')}|{int(s['roles'].get(line['role'], 0))}"
+        n = min(int(line["qty"]), have.get(k, 0))
+        have[k] = have.get(k, 0) - n
+        out.append({**line, "qty": int(line["qty"]) - n})
+    return out
+
+
+def print_sheet(old, plan_result, s, only_left, name):
+    """The checklist of an export for the Print tab: its plates, and the pieces printed from earlier exports."""
+    names = {p["id"]: p for p in s["printers"]}
+    return {"name": name, "when": time.strftime("%Y-%m-%d %H:%M"), "printed": printed_pieces(old) if only_left else {}, "plates": [
+        {"file": pl["file"], "number": pl["number"], "printer": names[pl["printer"]]["name"], "bed": names[pl["printer"]]["bed"], "slot": pl["slots"][0],
+         "grams": pl["grams"], "seconds": pl["seconds"], "done": False, "items": [{k: it[k] for k in ("part", "file", "x", "y", "rot", "w", "d")} for it in pl["items"]]}
+        for pl in plan_result["plates"]]}
+
+
+def number_plates(plates):
+    """Each plate's file (counted per printer) and its number in that file, as the slicer shows it."""
+    seen = {}
+    for pl in plates:
+        i = seen[pl["printer"]] = seen.get(pl["printer"], -1) + 1
+        pl["part"], pl["number"] = i // MAX_PLATES + 1, i % MAX_PLATES + 1
+    return plates
+
+
+def export_printers(s):
+    """The enabled printers the mode names. A mode that names a disabled or removed printer is an error, not "all"."""
+    printers = [p for p in s["printers"] if p.get("enabled", True)]
+    if s["mode"] != "both":
+        printers = [p for p in printers if p["id"] == s["mode"]]
+        if not printers:
+            raise ValueError('The printer chosen in "Send parts to" is not enabled. Enable it or choose another one.')
+    return printers
+
+
+def missing_file_lines(parts):
+    """BOM lines that need a file the archive does not have. They cannot be planned or exported."""
+    return [line for line in parts if int(line.get("qty", 0)) > 0 and not line.get("file")]
+
+
 def plan(parts, settings, stats_fn):
     """parts: BOM lines (with qty). Returns plates and per-part fit info.
 
@@ -267,9 +385,7 @@ def plan(parts, settings, stats_fn):
     groupBy: 'color' (default) = all parts of a colour on a printer packed together, fewest plates;
     'module' = a module's parts of one colour stay on their own plates."""
     s = {**DEFAULT_SETTINGS, **settings}
-    printers = [p for p in s["printers"] if p.get("enabled", True)]
-    if s["mode"] != "both":
-        printers = [p for p in printers if p["id"] == s["mode"]] or printers
+    printers = export_printers(s)
     gap, edge = float(s["spacing"]), float(s["edge"])
     items, unplaceable, load = [], [], {p["id"]: 0.0 for p in printers}
     for line in parts:
@@ -282,7 +398,7 @@ def plan(parts, settings, stats_fn):
             unplaceable.append({"name": line["name"], "size": st["size"], "qty": int(line["qty"]), "group": line["group"]})
             continue
         for _ in range(int(line["qty"])):
-            items.append({"part": line["name"], "file": line["file"], "group": line["group"], "role": line["role"], "kind": line.get("kind", ""),
+            items.append({"part": line["name"], "file": line["file"], "group": line["group"], "role": line["role"], "kind": line.get("kind", ""), "supports": line.get("supports", False),
                           "slot": int(s["roles"].get(line["role"], 0)), "w": st["size"][0], "d": st["size"][1], "h": st["size"][2],
                           "grams": g, "seconds": sec, "angles": angles})
     items, dropped = combine_braces(items, printers, edge, stats_fn)
@@ -313,10 +429,8 @@ def plan(parts, settings, stats_fn):
     else:  # ponytail: per-part greedy balance; a colour may end up with one partial plate per printer
         for it in sorted(items, key=lambda it: -it["seconds"]):
             assign([it])
-    for it in items:
-        a = it["angles"][it["printer"]]
-        it["diag"] = None if a in (0.0, 90.0) else a
-        del it["angles"]
+    by_id = {p["id"]: p for p in printers}
+    items = [with_support_room(it, by_id[it["printer"]], edge) for it in items]
     plates = []
     for p in printers:
         mine = [it for it in items if it["printer"] == p["id"]]
@@ -329,34 +443,51 @@ def plan(parts, settings, stats_fn):
             diag = {}
             for it in bucket:
                 if it["diag"] is not None:
-                    diag.setdefault((round(it["diag"], 1), it["w"], it["d"]), []).append(it)
+                    diag.setdefault((round(it["diag"], 1), it["w"], it["d"], id(it) if it.get("alone") else None), []).append(it)
             packers = []
             for g_items in diag.values():
                 for row in diagonal_rows(g_items, p["bed"], gap, edge):
                     pk = Shelf(p["bed"], max(edge, SAFE_EDGE), gap)
                     pk.items, pk.diagonal = row, True
-                    pk.free = corner_rects(row[0], p["bed"], gap, pk.edge) if len(row) == 1 else []  # the corners stay usable
+                    pk.free = corner_rects(row[0], p["bed"], gap, pk.edge) if len(row) == 1 and not row[0].get("alone") else []  # the corners stay usable
                     packers.append(pk)
             for it in bucket:
                 if it["diag"] is not None:
                     continue
-                if not any(pk.place(it) for pk in packers):
+                if it.get("alone") or not any(pk.place(it) for pk in packers):
                     pk = Shelf(p["bed"], max(edge, SAFE_EDGE), gap)
-                    if not pk.place(it):  # as big as the bed itself: fits() allowed it with the user's keep-out, so centre it
+                    if it.get("alone") or not pk.place(it):  # as big as the bed itself: fits() allowed it with the user's keep-out, so centre it
                         pk.place_centred(it, int(fits([it["w"], it["d"], it["h"]], p, edge) or 0))
+                    if it.get("alone"):
+                        pk.free = []
                     packers.append(pk)
             for pk in packers:
-                plates.append({"printer": p["id"], "group": key[0], "slots": sorted({i["slot"] for i in pk.items}), "items": expand(pk.items), "fill": round(pk.fill(), 2),
+                plates.append({"printer": p["id"], "group": key[0], "slots": sorted({i["slot"] for i in pk.items}), "items": expand(centre(pk.items, p["bed"])), "fill": round(pk.fill(), 2),
                                **({"diagonal": True} if getattr(pk, "diagonal", False) else {})})
     for n, pl in enumerate(plates):
         pl["name"] = plate_name(n + 1, pl, s)
         pl["grams"] = round(sum(i["grams"] for i in pl["items"]), 1)
         pl["seconds"] = round(sum(i["seconds"] for i in pl["items"]))
         pl["height"] = max(i["h"] for i in pl["items"])
+    number_plates(plates)
     pieces = sum(int(l.get("qty", 0)) for l in parts if l.get("file"))
     placed = sum(len(pl["items"]) for pl in plates)
     return {"plates": plates, "unplaceable": unplaceable, "load": load, "pieces": pieces, "placed": placed,
             "missing": pieces - placed}  # placed + unplaceable quantities must add up to the BOM; anything else is a bug
+
+
+def centre(items, bed):
+    """Shift a plate's parts so their joint footprint sits in the middle of the bed (the packer fills from
+    the front-left corner; the bed's edge is cooler and less flat, and a brim there would run off it)."""
+    xs, ys = [], []
+    for it in items:
+        a = math.radians(it["rot"])
+        c, s = math.cos(a), math.sin(a)
+        for u, v in ((0, 0), (it["w"], 0), (0, it["d"]), (it["w"], it["d"])):
+            xs.append(it["x"] + u * c - v * s)
+            ys.append(it["y"] + u * s + v * c)
+    dx, dy = (bed[0] - max(xs) - min(xs)) / 2, (bed[1] - max(ys) - min(ys)) / 2
+    return [{**it, "x": round(it["x"] + dx, 2), "y": round(it["y"] + dy, 2)} for it in items]
 
 
 def plate_name(n, plate, s):
@@ -371,7 +502,7 @@ def filament_presets(s, p):
     if p.get("slicer") not in presets_mod.SLICERS:
         return []
     return [(f.get("preset") or {}).get(p["id"]) or presets_mod.default_filament(p["slicer"], p.get("profile", ""), p.get("nozzle", ""), f.get("material", "PETG"),
-                                                                                  brand=(f.get("name") or "").split(" ")[0])
+                                                                                  brand=f.get("vendor", ""))
             for f in s["filaments"]]
 
 
@@ -391,7 +522,7 @@ def project_for(s, p):
 
 
 def export(plan_result, settings, out_dir, root, stats_fn, stack_name="vault", suffix="", log=print, progress=lambda pct, msg: None):
-    """One 3MF per printer, holding all of that printer's plates. Each distinct STL is stored once
+    """One 3MF per printer (more when it has over MAX_PLATES plates). Each distinct STL is stored once
     per file; repeats are instances (possibly on different plates). Parts carry the settings of
     their assigned process preset as per-object overrides (relative to the printer's default preset);
     the file also carries a full project config (printer, process, filaments with your colours)."""
@@ -399,12 +530,14 @@ def export(plan_result, settings, out_dir, root, stats_fn, stack_name="vault", s
     s = {**DEFAULT_SETTINGS, **settings}
     os.makedirs(out_dir, exist_ok=True)
     written = []
-    total = sum(len({(it["file"], it["role"], preset_for(s, p, it)) for pl in plan_result["plates"] if pl["printer"] == p["id"] for it in pl["items"]}) for p in s["printers"]) + len({pl["printer"] for pl in plan_result["plates"]})
-    done = 0
+    jobs = []  # (printer, its plates for one file, file number, number of files)
     for p in s["printers"]:
         mine = [pl for pl in plan_result["plates"] if pl["printer"] == p["id"]]
-        if not mine:
-            continue
+        n_files = max((pl["part"] for pl in mine), default=0)
+        jobs += [(p, [pl for pl in mine if pl["part"] == k], k, n_files) for k in range(1, n_files + 1)]
+    total = sum(len({(it["file"], it["role"], preset_for(s, p, it), it.get("supports", False)) for pl in mine for it in pl["items"]}) + 1 for p, mine, _, _ in jobs)
+    done = 0
+    for p, mine, part, n_parts in jobs:
         t = time.time()
         allp = presets_mod.load_all(p["slicer"]) if p.get("slicer") in presets_mod.SLICERS else {}
         objects, index, plates = [], {}, []
@@ -414,23 +547,25 @@ def export(plan_result, settings, out_dir, root, stats_fn, stack_name="vault", s
             items = []
             for it in pl["items"]:
                 preset = preset_for(s, p, it)
-                key = (it["file"], it["role"], preset)
+                key = (it["file"], it["role"], preset, it.get("supports", False))
                 if key not in index:
                     progress(100 * done / total, f"{p['name']}: reading {it['part']} ({done + 1}/{total})")
                     index[key] = len(objects)
                     cfg = presets_mod.overrides(p.get("slicer", ""), preset, p.get("preset", ""), allp) if allp else {}
+                    cfg.update(SUPPORTS.get(it.get("supports"), {}))
                     objects.append({"name": it["part"] + (f" ({preset})" if preset and preset != p.get("preset") else ""),
                                     "mesh": mesh.load_aligned(root, it["file"], stats_fn(it["file"])),
+                                    "blocker": support_blocker(it.get("supports"), stats_fn(it["file"])["size"]),
                                     "extruder": int(s["roles"].get(it["role"], 0)) + 1, "config": cfg})
                     done += 1
                 items.append((index[key], it["x"] + ox, it["y"] + oy, it["rot"]))
             plates.append({"name": pl["name"], "items": items})
         pname = re.sub(r"[^A-Za-z0-9]+", "-", p["name"]).strip("-")
-        path = os.path.join(out_dir, f"{stack_name}{suffix}_{pname}.3mf")
+        path = os.path.join(out_dir, f"{stack_name}{suffix}_{pname}{f'_part{part}of{n_parts}' if n_parts > 1 else ''}.3mf")
         progress(100 * done / total, f"{p['name']}: writing {os.path.basename(path)} ({len(plates)} plates)")
         project, fil_names = project_for(s, p)
         warn = project.pop("_error", None) if project else "no slicer preset chosen for this printer; opened file keeps the slicer's current presets"
-        mesh.write_3mf(path, objects, plates, full_bed, f"{stack_name}{suffix} · {p['name']}", project if project else None)
+        mesh.write_3mf(path, objects, plates, full_bed, f"{stack_name}{suffix} · {p['name']}", project if project else None, p["slicer"])
         progress(100 * done / total, f"{p['name']}: checking every piece is on its plate")
         outside = mesh.verify_3mf(path, full_bed, reach=(ox, oy, *p["bed"]))  # read back the way the slicer will
         if outside:
@@ -450,9 +585,7 @@ def plan_tests(parts, settings, kinds, stats_fn):
     """Test plates: per printer, one plate per selected kind holding one of each part of that kind
     (an assembly's parts together), so settings can be tuned before the real export."""
     s = {**DEFAULT_SETTINGS, **settings}
-    printers = [p for p in s["printers"] if p.get("enabled", True)]
-    if s["mode"] != "both":
-        printers = [p for p in printers if p["id"] == s["mode"]] or printers
+    printers = export_printers(s)
     plates = []
     for p in printers:
         for kind in kinds:
@@ -464,10 +597,13 @@ def plan_tests(parts, settings, kinds, stats_fn):
                 pl["name"] = f"TEST {kind}" + (" (diagonal)" if pl.get("diagonal") else "")
                 pl["group"] = kind
                 plates.append(pl)
-    return {"plates": plates, "unplaceable": [], "load": {}}
+    return {"plates": number_plates(plates), "unplaceable": [], "load": {}}
 
 
 if __name__ == "__main__":  # self-check on synthetic parts
+    # no supports in a sustainer body, except in the strip with its rear connectors: at the far y, or at x = 0 when it lies turned
+    assert support_blocker("sustainer", [164.8, 50.8, 230.1]) == (0, 0, 164.8, 50.8 - 5.2) and support_blocker("sustainer", [50.8, 418.8, 230.1]) == (5.2, 0, 50.8, 418.8)
+    assert support_blocker("module", [164.8, 57, 230]) is None and support_blocker(True, [10, 10, 10]) is None
     stats = {"a": {"size": [100, 50, 30], "volume_cm3": 100, "area_cm2": 400}, "b": {"size": [300, 40, 20], "volume_cm3": 50, "area_cm2": 300}, "c": {"size": [20, 20, 150], "volume_cm3": 1, "area_cm2": 10}}
     g, _ = estimate({"name": "x"}, {"volume_cm3": 262.1, "area_cm2": 1571.6}, DEFAULT_SETTINGS)
     assert abs(g - 202.5) < 12, g  # S3 module body: sheet says 202.5 g
@@ -518,6 +654,8 @@ if __name__ == "__main__":  # self-check on synthetic parts
     for p in r2["plates"]:
         for it in p["items"]:
             assert it["x"] >= 0 and it["y"] >= 0
+    one = plan([{"name": "A", "file": "a", "qty": 1, "role": "main", "group": "g"}], {"mode": "kobrax"}, lambda f: stats[f])["plates"][0]["items"][0]
+    assert (one["x"], one["y"]) == (80, 105), one  # a lone part sits in the middle of the bed
     # MaxRects: 25 parts of 50×50 on a 260 bed with 6 mm gap -> 4 per row/col = 16 per plate -> 2 plates
     many = [{"name": "Q", "file": "q", "qty": 25, "role": "main", "group": "g"}]
     r4 = plan(many, {"mode": "kobrax"}, lambda f: {"size": [50, 50, 10], "volume_cm3": 10, "area_cm2": 100})
@@ -529,4 +667,29 @@ if __name__ == "__main__":  # self-check on synthetic parts
             for b in boxes:
                 assert a is b or a[2] + 6 <= b[0] + 1e-6 or b[2] + 6 <= a[0] + 1e-6 or a[3] + 6 <= b[1] + 1e-6 or b[3] + 6 <= a[1] + 1e-6
     assert diagonal_fit(300, 40, 260, 260) is not None and diagonal_fit(418.8, 51.5, 330, 320) is None  # XL module: ~333 mm at 45°
+    assert [l["name"] for l in missing_file_lines([{"name": "a", "qty": 1, "file": ""}, {"name": "b", "qty": 0}, {"name": "c", "qty": 2, "file": "c.stl"}])] == ["a"]
+    lots = plan([{"name": "Q", "file": "q", "qty": 80, "role": "main", "group": "g"}], {"mode": "kobrax"}, lambda f: {"size": [200, 200, 10], "volume_cm3": 10, "area_cm2": 100})["plates"]
+    assert [(p["part"], p["number"]) for p in (lots[0], lots[35], lots[36], lots[79])] == [(1, 1), (1, 36), (2, 1), (3, 8)]
+    REACH.update({"S3 T": [0, 1, 2, 0], "S7 T": [0, 0, 9, 0]})
+    assert support_reach({"supports": True, "file": "x\\S5 T.stl"}) == [0, 1, 9, 0] and support_reach({"file": "S5 T.stl"}) == [0] * 4
+    two = plan([{"name": "T", "file": "S5 T.stl", "qty": 2, "role": "main", "group": "g", "supports": True}], {"printers": [{"id": "p", "name": "P", "bed": [100, 100], "z": 100}], "mode": "both"},
+               lambda f: {"size": [40, 40, 10], "volume_cm3": 1, "area_cm2": 1})["plates"]
+
+    def box(it, left, right, front, back):  # the part with its support room, on the bed
+        c, n = round(math.cos(math.radians(it["rot"]))), round(math.sin(math.radians(it["rot"])))
+        pts = [(it["x"] + u * c - v * n, it["y"] + u * n + v * c) for u in (-left, it["w"] + right) for v in (-front, it["d"] + back)]
+        return min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)
+    assert len(two) == 1, "both fit on one plate"
+    for one, other in (two[0]["items"], two[0]["items"][::-1]):
+        a, b = box(one, 0, 1, 9, 0), box(other, 0, 0, 0, 0)
+        assert a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1], "supports of one part stand in the other"
+        assert min(a) >= 0 and max(a) <= 100, "supports stay on the bed"
+    sheet = {"printed": {"a|0": 1}, "plates": [{"done": True, "slot": 0, "items": [{"file": "a"}, {"file": "c"}]}, {"done": False, "slot": 0, "items": [{"file": "a"}]}]}
+    left = what_is_left([{"file": "a", "qty": 1, "role": "main"}, {"file": "a", "qty": 3, "role": "main"}, {"file": "a", "qty": 2, "role": "accent"}, {"file": "c", "qty": 1, "role": "main"}], sheet, {"roles": {"main": 0, "accent": 3}})
+    assert [l["qty"] for l in left] == [0, 2, 2, 0], left  # two of a|0 are printed, in another colour none
+    try:
+        plan(parts, {"mode": "kobrax", "printers": [{**p, "enabled": p["id"] != "kobrax"} for p in DEFAULT_PRINTERS]}, lambda f: stats[f])
+        raise SystemExit("a disabled printer was planned for")
+    except ValueError:
+        pass
     print("plates.py self-check ok:", len(r["plates"]), "plates kobra;", len(r2["plates"]), "plates both")
