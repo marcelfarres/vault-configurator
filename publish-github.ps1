@@ -11,9 +11,14 @@ if (-not (Test-Path (Join-Path $Public ".git"))) {
     git clone https://github.com/marcelfarres/vault-configurator.git $Public
     if ($LASTEXITCODE -ne 0) { throw "clone failed" }
 }
-# robocopy mirrors the tree; excluded: generated pictures, caches, outputs, scratch, the unfinished static experiment
-robocopy $PSScriptRoot $Public /MIR /XD assets cache output __pycache__ static .git .impeccable /XF gen_static_data.py archive-path.txt /NFL /NDL /NJH /NJS | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
+# only files committed here go out, so scratch, logs and caches cannot; left out: the unfinished static experiment
+$Tar = Join-Path ([IO.Path]::GetTempPath()) "vault-publish.tar"
+git -C $PSScriptRoot archive -o $Tar HEAD . ":(exclude)static" ":(exclude)gen_static_data.py"
+if ($LASTEXITCODE -ne 0) { throw "git archive failed" }
+git -C $Public rm -rq --ignore-unmatch .
+& "$env:SystemRoot\System32\tar.exe" -xf $Tar -C $Public
+if ($LASTEXITCODE -ne 0) { throw "unpack failed" }
+Remove-Item $Tar
 Push-Location $Public
 git add -A
 git update-index --chmod=+x start.sh "Start VAULT (Mac).command" "Start VAULT (Linux).sh"  # Windows has no exec bit to copy
